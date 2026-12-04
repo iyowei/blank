@@ -1,0 +1,10 @@
+[install]
+registry = "https://registry.npmmirror.com"
+frozenLockfile = false
+cache = true
+auto = true
+
+[fmt]
+printWidth = 100
+singleQuote = false
+semi = true

@@ -1,0 +1,42 @@
+# 忽略不必要的文件和目录
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Git 相关
+.git
+.gitignore
+
+# IDE 相关
+.vscode
+.idea
+*.swp
+*.swo
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 日志文件
+logs
+*.log
+
+# 备份文件
+*.backup*
+
+# 临时文件
+tmp/
+temp/
+
+# Docker 相关
+Dockerfile
+.dockerignore
+
+# 文档
+README.md
+*.md
+
+# 其他
+.env
+.env.*

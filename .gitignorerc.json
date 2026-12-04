@@ -1,0 +1,32 @@
+{
+  "topics": [
+    "macOS",
+    "Windows",
+    "Linux",
+    "Node",
+    "JetBrains",
+    "VisualStudioCode",
+    "SublimeText",
+    "CVS",
+    "Vim",
+    "TortoiseGit"
+  ],
+  "custom": [
+    "*.diff",
+    "*.zip",
+    "*.tar",
+    "*.tar.gz",
+    "*.tar.bz2",
+    "*.tar.xz",
+    "*.rar",
+    "*.7z",
+    "*.modified",
+    "*.deleted",
+    "CLAUDE.local.md",
+    ".claude/settings.local.json",
+    ".antigravitycli",
+    ".trae",
+    ".codebuddy",
+    ".agents"
+  ]
+}

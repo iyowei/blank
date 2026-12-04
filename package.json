@@ -1,0 +1,20 @@
+{
+  "name": "blank",
+  "version": "1.0.0",
+  "description": "一个使用Bun运行的空白页面",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "dev": "bun --watch src/index.ts",
+    "check": "bun check",
+    "fmt": "bun fmt --no-script src test scripts package.json tsconfig.json",
+    "fmt:check": "bun fmt --no-script --check src test scripts package.json tsconfig.json",
+    "test": "bun test --check",
+    "bench": "bun run scripts/bench-gc.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "normalize.css": "8.0.1"
+  }
+}
