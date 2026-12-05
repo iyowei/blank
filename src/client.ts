@@ -14,7 +14,7 @@ const $ = id => doc.getElementById(id);
 const darkMQ = matchMedia('(prefers-color-scheme: dark)');
 
 if (location.search.includes('_u=')) {
-  try { history.replaceState(null, '', '/'); } catch {}
+  window.addEventListener('load', () => { try { history.replaceState(null, '', '/'); } catch {} }, { once: true });
 }
 
 function store(k, v) {
@@ -83,7 +83,7 @@ window.addEventListener('blank:ready', syncThemeMeta);
 
 export function buildEngineBody(): string {
   return `
-function bootWinterEngine(WASM_URL) {
+function bootWinterEngine(WASM_URL, retry) {
   const doc = document, htmlEl = doc.documentElement, $ = id => doc.getElementById(id);
   const on = (t, ev, fn, o) => t.addEventListener(ev, fn, o);
   const attr = (k, v) => (v === undefined ? htmlEl.getAttribute(k) : htmlEl.setAttribute(k, v));
@@ -97,11 +97,12 @@ function bootWinterEngine(WASM_URL) {
   // 识别 PWA 独立应用与普通浏览器：仅 PWA 模式主动比对远程构建指纹，发现更新时展示卡片内刷新按钮
   const isPwa = attr('data-pwa') === '1' || matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches || !!navigator.standalone;
   const curVer = attr('data-v') || '';
-  let pokeUpdate = null;
+  let pokeUpdate = null, disposeGl = null, stopCur = null, dead = false;
   if (isPwa) {
     attr('data-pwa', '1');
     const updBtn = $('pwa-update');
-    if (curVer && updBtn) {
+    if (curVer && updBtn && !updBtn.dataset.b) {
+      updBtn.dataset.b = '1';
       let busy = false, hidden = false, last = 0, nextVer = '', updTid = 0;
       const runCheck = gap => {
         if (busy || doc.hidden || Date.now() - last < gap) return;
@@ -126,8 +127,9 @@ function bootWinterEngine(WASM_URL) {
       on(updBtn, 'click', () => {
         updBtn.disabled = true;
         if (updBtn.lastChild) updBtn.lastChild.textContent = '更新中';
+        if (disposeGl) disposeGl();
         const url = '/?_u=' + (nextVer || 1) + '&t=' + Date.now();
-        fetch('/', { cache: 'reload' }).catch(() => {}).finally(() => location.replace(url));
+        fetch('/', { cache: 'reload' }).catch(() => {}).finally(() => setTimeout(() => location.replace(url), 60));
       });
       pokeUpdate(0, 600);
       on(doc, 'visibilitychange', () => {
@@ -139,28 +141,23 @@ function bootWinterEngine(WASM_URL) {
     }
   }
 
-  // 立即并行拉取 Wasm（配合 head preload / Link 头实现零瀑布流延迟）
+  // 立即并行拉取 2KB Wasm（配合 head preload / Link 头零瀑布流延迟，直接 arrayBuffer 避免 iOS clone 流式兼容雷区）
   const wasmPromise = (WASM_URL && typeof WebAssembly === 'object')
-    ? fetch(WASM_URL).then(async r => {
-        if (!r.ok) return null;
-        try {
-          return WebAssembly.instantiateStreaming
-            ? (await WebAssembly.instantiateStreaming(r.clone())).instance
-            : (await WebAssembly.instantiate(await r.arrayBuffer())).instance;
-        } catch {
-          return (await WebAssembly.instantiate(await r.arrayBuffer())).instance;
-        }
-      }).catch(() => null)
+    ? fetch(WASM_URL).then(r => (r.ok ? r.arrayBuffer() : 0)).then(b => (b ? WebAssembly.instantiate(b) : 0)).then(r => (r && r.instance) || null).catch(() => null)
     : Promise.resolve(null);
 
   const canvas = $('ambient-canvas');
   const failGl = () => { attr('data-gl', '0'); attr('data-ready', '1'); };
   if (!canvas || !canvas.getContext) { failGl(); return; }
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
-  if (!gl) {
+  if (!gl || gl.isContextLost()) {
+    if ((retry || 0) < 2) { setTimeout(() => bootWinterEngine(WASM_URL, (retry || 0) + 1), 180); return; }
     failGl();
     return;
   }
+  on(canvas, 'webglcontextlost', e => { e.preventDefault(); dead = true; if (stopCur) stopCur(); }, { once: true });
+  on(canvas, 'webglcontextrestored', () => bootWinterEngine(WASM_URL, 0), { once: true });
+  on(window, 'pagehide', () => { if (disposeGl) disposeGl(); }, { once: true });
 
   const frontCanvas = $('front-canvas');
   const frontCtx = frontCanvas && frontCanvas.getContext ? frontCanvas.getContext('2d') : null;
@@ -893,8 +890,16 @@ function bootWinterEngine(WASM_URL) {
       render(tSec);
       rafId = requestAnimationFrame(frame);
     }
-    const startLoop = () => { if (!reducedMQ.matches && !doc.hidden && !rafId) { lastTs = 0; rafId = requestAnimationFrame(frame); } };
+    const startLoop = () => { if (!dead && !reducedMQ.matches && !doc.hidden && !rafId) { lastTs = 0; rafId = requestAnimationFrame(frame); } };
     const stopLoop = () => { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } };
+    stopCur = stopLoop;
+    disposeGl = () => {
+      dead = true;
+      stopLoop();
+      const lc = gl.getExtension('WEBGL_lose_context');
+      if (lc && !gl.isContextLost()) lc.loseContext();
+      canvas.width = canvas.height = 0;
+    };
     const renderStatic = () => { frostReady = frostReadyTarget; deepSnowMix = snowDeep ? 1 : 0; render(0); renderDesktopHug(true); };
     const syncThemeNow = () => { if (reducedMQ.matches) { themeMix = isDark() ? 1 : 0; frostLevel = 1; renderStatic(); } };
     const clearPointer = () => { pointerActive = false; prevPointerX = -9999; };
@@ -1001,7 +1006,7 @@ function bootWinterEngine(WASM_URL) {
     wasmPromise.then(inst => {
       if (!inst) return;
       setTimeout(() => {
-        if (gl.isContextLost()) return;
+        if (dead || gl.isContextLost()) return;
         const ex = inst.exports;
         const sz = ex.frost_size();
         ex.bake_frost(137);
@@ -1017,7 +1022,7 @@ function bootWinterEngine(WASM_URL) {
 
   // 与 getContext('webgl2') 切分到独立宏任务提交着色器编译，避免首屏主线程出现 >50ms 连续阻塞
   setTimeout(() => {
-    if (gl.isContextLost()) return;
+    if (dead || gl.isContextLost()) return;
     progSnow = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_QUAD)}, ${JSON.stringify(MINIFIED_SHADERS.FS_SNOW)});
     progFlake = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_FLAKE)}, ${JSON.stringify(MINIFIED_SHADERS.FS_FLAKE)});
     progComp = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_QUAD)}, ${JSON.stringify(MINIFIED_SHADERS.FS_COMP)});
@@ -1026,7 +1031,7 @@ function bootWinterEngine(WASM_URL) {
       let tries = 0;
       const cs = parallelExt.COMPLETION_STATUS_KHR;
       const waitLink = () => {
-        if (gl.isContextLost()) return;
+        if (dead || gl.isContextLost()) return;
         if (++tries > 90 || (gpp(progSnow, cs) && gpp(progFlake, cs) && gpp(progComp, cs))) {
           finishBoot();
         } else {
