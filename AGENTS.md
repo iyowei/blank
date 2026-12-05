@@ -63,7 +63,7 @@ bun run lh:ci
 部署到源站 `rrpi` (`aarch64 linux` 主机) 之前, 有几处机制和常规 Docker 用法不太一样, 都是我实打实踩过空才定下的规矩,
 - **`compose.yaml` 里没有 `build:` 字段**: 配置文件直接引用 `image: "blank:latest"`。单独跑 `docker compose up -d --build` 不会更新镜像, 命令走完看着风平浪静, 线上跑的其实还是旧版本。必须先构建或加载新镜像, 再配 `--force-recreate` 强制重建容器。
 - **本机与源站同架构, 优先本机打包**: Apple Silicon 开发机 (`arm64`) 与源站 `rrpi` (`aarch64 linux`) 同属 `linux/arm64`。部署脚本 `scripts/deploy-rrpi.ts` 优先在本机把 Wasm 编至 `dist/wasm/`, 原生构建 `linux/arm64` 镜像, 再经 `rsync` (增量文件同步工具) 归档传到源站执行 `docker load` (镜像导入)。如果本机没开容器引擎, `scripts/deploy-rrpi.ts` 会自动降级, 同步干净源码与 `dist/wasm/` 到 `rrpi` 直接构建。
-- **必须透传 `SITE_UPDATED_AT`**: 发版时要传入 UTC ISO (世界协调时标准格式) 的 `SITE_UPDATED_AT` 固化发布时间, 让 `Last-Modified`、`X-Site-Updated` 响应头和 `/api/health` 返回的 `updatedAt` 三处时间严丝合缝保持一致。
+- **必须透传 `SITE_UPDATED_AT`**: 发版时要传入 UTC ISO (世界协调时标准格式) 的 `SITE_UPDATED_AT` 固化发布时间, 让标准头 `Last-Modified` 和 `/api/health` 返回的 `updatedAt` 两处时间严丝合缝保持一致。
 
 日常发版直接跑标准发布入口, 不用手工拆步敲命令,
 ```shell
@@ -91,12 +91,12 @@ curl -sS -o /dev/null -H "Accept-Encoding: gzip" -H "<CACHE_BYPASS_HEADER>: <TOK
 
 急刷完去掉旁路头, 跑三条普通 `GET` 配合 `grep` (文本正则过滤工具) 做终验, 确认 `raw`、`br`、`gzip` 三种编码首页以及 `/assets/engine.<hash>.js`、`/assets/winter.<hash>.wasm` 均返回 `HIT`, 且响应头不暴露 `Server` 指纹头,
 ```shell
-curl -sS -D - -o /dev/null https://<YOUR_DOMAIN>/ | grep -iE 'http/|content-encoding|content-length|x-site-updated|x-edge-cache|etag|server:'
-curl -sS -D - -o /dev/null -H "Accept-Encoding: br" https://<YOUR_DOMAIN>/ | grep -iE 'http/|content-encoding|content-length|x-site-updated|x-edge-cache|etag|server:'
-curl -sS -D - -o /dev/null -H "Accept-Encoding: gzip" https://<YOUR_DOMAIN>/ | grep -iE 'http/|content-encoding|content-length|x-site-updated|x-edge-cache|etag|server:'
+curl -sS -D - -o /dev/null https://<YOUR_DOMAIN>/ | grep -iE 'http/|content-encoding|content-length|last-modified|x-edge-cache|etag|server:'
+curl -sS -D - -o /dev/null -H "Accept-Encoding: br" https://<YOUR_DOMAIN>/ | grep -iE 'http/|content-encoding|content-length|last-modified|x-edge-cache|etag|server:'
+curl -sS -D - -o /dev/null -H "Accept-Encoding: gzip" https://<YOUR_DOMAIN>/ | grep -iE 'http/|content-encoding|content-length|last-modified|x-edge-cache|etag|server:'
 ```
 
-首页三编码与引擎、Wasm 资源全是 `HIT`, `x-site-updated` 对得上本次发版时间, 且 `Server` 一栏空着, 这趟发版才算彻底收尾。
+首页三编码与引擎、Wasm 资源全是 `HIT`, `last-modified` 对得上本次发版时间, 且 `Server` 一栏空着, 这趟发版才算彻底收尾。
 
 ## 相关
 - 边缘反代 `rwpn` 的完整 Nginx 1.30.8 配置与细节, 见同级仓库 `nginx-forge/docs/nginx-setup.md`。

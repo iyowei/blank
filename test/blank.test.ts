@@ -174,9 +174,10 @@ describe("BlankApp HTTP handler", () => {
     expect(csp).toContain("'self'");
     expect(csp).toContain("connect-src 'self'");
     expect(resBr.headers.get("x-frame-options")).toBe("DENY");
-    expect(resBr.headers.get("x-site-updated")).toMatch(
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$/,
+    expect(resBr.headers.get("last-modified")).toMatch(
+      /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/,
     );
+    expect(resBr.headers.get("x-site-updated")).toBeNull();
 
     const resGz = app.fetch(
       new Request("https://qipao.world/", { headers: { "Accept-Encoding": "br;q=0, gzip" } }),
@@ -292,9 +293,15 @@ describe("BlankApp HTTP handler", () => {
 
     const resHealth = app.fetch(new Request("https://qipao.world/api/health"));
     expect(resHealth.status).toBe(200);
-    const json = (await resHealth.json()) as { status: string; message: string; version: string };
+    const json = (await resHealth.json()) as {
+      status: string;
+      message: string;
+      version: string;
+      updatedAt: string;
+    };
     expect(json.status).toBe("running");
     expect(json.version).toBe(app.version);
+    expect(json.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$/);
 
     expect(app.fetch(new Request("https://qipao.world/favicon.ico")).status).toBe(204);
     expect(app.fetch(new Request("https://qipao.world/unknown")).status).toBe(404);

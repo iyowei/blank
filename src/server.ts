@@ -239,7 +239,6 @@ function createVariant(
   baseHeaders: Record<string, string>,
   cacheControl: string,
   lastModified: string,
-  siteUpdated: string,
 ): PageVariant {
   const okHeadersObj: Record<string, string> =
     encoding === "raw"
@@ -260,7 +259,6 @@ function createVariant(
     "Cache-Control": cacheControl,
     Vary: "Accept-Encoding",
     "Last-Modified": lastModified,
-    "X-Site-Updated": siteUpdated,
     ETag: etag,
   };
 
@@ -291,7 +289,6 @@ function precompressAsset(
   baseHeaders: Record<string, string>,
   cacheControl: string,
   lastModified: string,
-  siteUpdated: string,
 ): AssetVariants {
   const brBytes = toBodyBytes(
     zlib.brotliCompressSync(rawBytes, {
@@ -303,33 +300,9 @@ function precompressAsset(
   const gzBytes = toBodyBytes(Bun.gzipSync(rawBytes, { level: 9 }));
 
   return Object.freeze({
-    br: createVariant(
-      "br",
-      brBytes,
-      `"${digest}-br"`,
-      baseHeaders,
-      cacheControl,
-      lastModified,
-      siteUpdated,
-    ),
-    gzip: createVariant(
-      "gzip",
-      gzBytes,
-      `"${digest}-gz"`,
-      baseHeaders,
-      cacheControl,
-      lastModified,
-      siteUpdated,
-    ),
-    raw: createVariant(
-      "raw",
-      rawBytes,
-      `"${digest}"`,
-      baseHeaders,
-      cacheControl,
-      lastModified,
-      siteUpdated,
-    ),
+    br: createVariant("br", brBytes, `"${digest}-br"`, baseHeaders, cacheControl, lastModified),
+    gzip: createVariant("gzip", gzBytes, `"${digest}-gz"`, baseHeaders, cacheControl, lastModified),
+    raw: createVariant("raw", rawBytes, `"${digest}"`, baseHeaders, cacheControl, lastModified),
   });
 }
 
@@ -395,11 +368,9 @@ export function createBlankApp(
         "Cache-Control": IMMUTABLE_CACHE_CONTROL,
         Vary: "Accept-Encoding",
         "Last-Modified": lastModified,
-        "X-Site-Updated": siteUpdated,
       },
       IMMUTABLE_CACHE_CONTROL,
       lastModified,
-      siteUpdated,
     );
   }
 
@@ -444,7 +415,6 @@ export function createBlankApp(
     "Cache-Control": HTML_CACHE_CONTROL,
     Vary: "Accept-Encoding",
     "Last-Modified": lastModified,
-    "X-Site-Updated": siteUpdated,
     "X-Site-Version": page.version,
   };
 
@@ -454,7 +424,6 @@ export function createBlankApp(
     "Cache-Control": IMMUTABLE_CACHE_CONTROL,
     Vary: "Accept-Encoding",
     "Last-Modified": lastModified,
-    "X-Site-Updated": siteUpdated,
   };
 
   const variants = precompressAsset(
@@ -463,7 +432,6 @@ export function createBlankApp(
     baseHtmlHeaders,
     HTML_CACHE_CONTROL,
     lastModified,
-    siteUpdated,
   );
   const wasmVariants = precompressAsset(
     rawWasmBytes,
@@ -471,7 +439,6 @@ export function createBlankApp(
     baseWasmHeaders,
     IMMUTABLE_CACHE_CONTROL,
     lastModified,
-    siteUpdated,
   );
 
   let cachedHealthSec = -1;
