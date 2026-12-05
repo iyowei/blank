@@ -277,6 +277,7 @@ function bootWinterEngine(WASM_URL, retry) {
     let pointerX = -9999, pointerY = -9999, prevPointerX = -9999, prevPointerY = -9999;
     let pointerActive = false, pointerDown = false, pointerStrength = 0;
     let warmX = -9999, warmY = -9999, warmHold = 0, warmMelt = 0, holdSec = 0;
+    let parX = 0, parY = 0, parTX = 0, parTY = 0, cpx = 0, cpy = 0, baseG = 999, baseB = 999;
     let themeMix = isDark() ? 1 : 0;
 
     const sampleArr = (arr, cols, u) => {
@@ -358,8 +359,8 @@ function bootWinterEngine(WASM_URL, retry) {
       const roll = random(), kind = roll > 0.88 ? 3 : roll > 0.72 ? 2 : roll > 0.52 ? 1 : 0;
       const u = random(), depth = kind === 1 ? 0.52 + u * 0.48 : kind === 2 ? 0.42 + u * 0.54 : 0.2 + u * 0.72;
       pKind[i] = kind;
-      px[i] = random() * w;
-      py[i] = fromTop ? -22 - random() * 28 : random() * h;
+      px[i] = random() * (w + 184) - 92;
+      py[i] = fromTop ? -48 - random() * 44 : random() * (h + 96) - 48;
       pWindX[i] = 0;
       pFallY[i] = (0.24 + depth * 0.96) * (kind === 1 ? 1.15 : 1);
       pz[i] = depth;
@@ -552,6 +553,10 @@ function bootWinterEngine(WASM_URL, retry) {
       }
       frostReady += (frostReadyTarget - frostReady) * min(1, dtSec * 3.8);
       deepSnowMix += ((snowDeep ? 1 : 0) - deepSnowMix) * min(1, dtSec * 2.5);
+      // 多景深视差弹簧阻尼平滑追随（减少动效模式下锁定归零）
+      const pf = min(1, dtSec * 4.5);
+      parX += (parTX - parX) * pf;
+      parY += (parTY - parY) * pf;
 
       if (frostLevel < 1) {
         const rate = frostLevel < 0.86 ? 0.022 * (1.15 - frostLevel * 0.4) : 0.0008;
@@ -559,7 +564,7 @@ function bootWinterEngine(WASM_URL, retry) {
       }
 
       const dtScale = dtSec * 60, windDecay = 0.958 ** dtScale;
-      const globalBreeze = sin(timeSec * 0.16) * 0.18 + sin(timeSec * 0.41) * 0.06, margin = 36;
+      const globalBreeze = sin(timeSec * 0.16) * 0.18 + sin(timeSec * 0.41) * 0.06, margin = 92;
 
       for (let i = 0; i < count; i++) {
         const depth = pz[i], ph = pPhase[i], kind = pKind[i];
@@ -719,15 +724,16 @@ function bootWinterEngine(WASM_URL, retry) {
       }
     }
 
-    // 极轻前景层：仅绘制飘过卡片面前的 ~12 颗近景雪晶/光斑/暖星
-    function drawFrontLayer(timeSec) {
+    // 极轻前景层：仅绘制飘过卡片面前的 ~12 颗近景雪晶/光斑/暖星（叠加多景深视差偏移）
+    function drawFrontLayer(timeSec, ox, oy) {
       if (!frontCtx) return;
       frontCtx.clearRect(0, 0, width, height);
       const coolRgb = mixHex(0x7086a8, 0xe4eeff, themeMix);
       const goldRgb = mixHex(0xa88a5c, 0xfae0a8, themeMix);
       for (let i = 0; i < count; i++) {
         if (pz[i] < 0.82) continue;
-        const kind = pKind[i], x = px[i], y = py[i], s = pr[i], ph = pPhase[i];
+        const z = pz[i], d = z * z * z * 1.46 - 0.46;
+        const kind = pKind[i], x = px[i] + ox * d, y = py[i] + oy * d, s = pr[i], ph = pPhase[i];
         if (kind === 0) {
           frontCtx.fillStyle = rgba(coolRgb, pa[i] * (0.4 + 0.2 * themeMix));
           frontCtx.beginPath();
@@ -777,6 +783,16 @@ function bootWinterEngine(WASM_URL, retry) {
       gl.bindTexture(gl.TEXTURE_2D, snowTex);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SNOW_COLS + 1, 2, gl.RGBA, gl.UNSIGNED_BYTE, snowLut);
 
+      // 四层中景焦平面多景深视差：远景同向稳底、悬浮卡片与雪枕/毛玻璃/投影差分同步位移、贴窗前景大步掠过
+      const ox = parX * max(56, min(84, width * 0.066));
+      const oy = parY * max(34, min(48, height * 0.054));
+      const nx = parX * min(22, max(10, (width - cardW) * 0.32));
+      const ny = parY * max(8, min(13, height * 0.015));
+      const dx = nx - cpx, dy = ny - cpy;
+      cardL += dx; cardR += dx; cardT += dy; cardB += dy;
+      cpx = nx; cpy = ny;
+      if (cardEl) cardEl.style.translate = cpx + 'px ' + cpy + 'px';
+
       // Pass 1a: 天空 + 底雪 + 卡顶双层雪枕
       gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
       gl.disable(gl.BLEND);
@@ -793,11 +809,11 @@ function bootWinterEngine(WASM_URL, retry) {
       gl.bindVertexArray(quadVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      // Pass 1b: Instanced 远/中景雪花 + 扬雪微粒
+      // Pass 1b: Instanced 远/中景雪花（中景焦平面三次景深视差）+ 交互平面扬雪微粒
       let instCount = 0;
       for (let i = 0; i < count; i++) {
         if (pz[i] >= 0.82) continue;
-        const kind = pKind[i], o = instCount * 8, baseA = pa[i];
+        const z = pz[i], d = z * z * z * 1.46 - 0.46, kind = pKind[i], o = instCount * 8, baseA = pa[i];
         let a = baseA, s = pr[i], rot = 0;
         if (kind === 0) {
           a = baseA * (0.78 + 0.22 * sin(timeSec * 1.1 + pPhase[i])) * (0.72 + 0.28 * themeMix);
@@ -813,7 +829,7 @@ function bootWinterEngine(WASM_URL, retry) {
           a = baseA * (0.25 + 0.75 * pulse * pulse * pulse);
           s = pr[i] * 0.55 * (0.85 + 0.3 * pulse);
         }
-        instData[o] = px[i]; instData[o + 1] = py[i]; instData[o + 2] = s; instData[o + 3] = rot;
+        instData[o] = px[i] + ox * d; instData[o + 1] = py[i] + oy * d; instData[o + 2] = s; instData[o + 3] = rot;
         instData[o + 4] = a; instData[o + 5] = kind; instData[o + 6] = pPhase[i]; instData[o + 7] = 0;
         instCount++;
       }
@@ -867,7 +883,7 @@ function bootWinterEngine(WASM_URL, retry) {
       gl.bindVertexArray(quadVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      drawFrontLayer(timeSec);
+      drawFrontLayer(timeSec, ox, oy);
       renderDesktopHug(false);
     }
 
@@ -896,7 +912,13 @@ function bootWinterEngine(WASM_URL, retry) {
     };
     const renderStatic = () => { frostReady = frostReadyTarget; deepSnowMix = snowDeep ? 1 : 0; render(0); renderDesktopHug(true); };
     const syncThemeNow = () => { if (reducedMQ.matches) { themeMix = isDark() ? 1 : 0; frostLevel = 1; renderStatic(); } };
-    const clearPointer = () => { pointerActive = false; prevPointerX = -9999; };
+    const setPar = (x, y) => {
+      if (width > 0 && height > 0 && !reducedMQ.matches) {
+        parTX = -(x / width - 0.5) * 2;
+        parTY = -(y / height - 0.5) * 2;
+      }
+    };
+    const clearPointer = () => { pointerActive = false; prevPointerX = -9999; parTX = parTY = 0; };
     const releaseHold = () => {
       if (pointerDown && holdSec >= 0.06 && warmX > -9000) {
         // 按住时间越长蓄势越饱满：推开周围雪场，并绽放 10-20 颗真实六角雪晶、光斑雪与微星缓缓飘落
@@ -933,16 +955,40 @@ function bootWinterEngine(WASM_URL, retry) {
       if (e.target?.closest?.('a,button')) return;
       pointerX = prevPointerX = warmX = e.clientX;
       pointerY = prevPointerY = warmY = e.clientY;
+      setPar(pointerX, pointerY);
       pointerActive = pointerDown = true;
       holdSec = 0;
     }, P);
-    on(window, 'pointermove', e => { pointerX = e.clientX; pointerY = e.clientY; pointerActive = true; }, P);
+    on(window, 'pointermove', e => { pointerX = e.clientX; pointerY = e.clientY; setPar(pointerX, pointerY); pointerActive = true; }, P);
+    // 重力倾斜视差：低通自校准握持零点（换姿势自动缓回正）；iOS 经卡片右上角圆钮点击触发原生授权，完成后立刻淡出隐去
+    const onOri = e => {
+      if (pointerActive || reducedMQ.matches || e.gamma == null || e.beta == null) return;
+      const dg = e.gamma - baseG, db = e.beta - baseB;
+      if (abs(dg) > 60 || abs(db) > 60) { baseG = e.gamma; baseB = e.beta; return; }
+      baseG += dg * 0.006; baseB += db * 0.006;
+      parTX = max(-1, min(1, -dg / 16));
+      parTY = max(-1, min(1, -db / 15));
+    };
+    const DOE = window.DeviceOrientationEvent, tiltBtn = $('tilt-btn');
+    if (DOE && compactMQ.matches) {
+      if (DOE.requestPermission) {
+        if (tiltBtn && !tiltBtn.disabled && !reducedMQ.matches) {
+          tiltBtn.hidden = false;
+          on(tiltBtn, 'click', () => {
+            tiltBtn.disabled = true;
+            DOE.requestPermission().then(s => { if (s === 'granted') on(window, 'deviceorientation', onOri, P); }).catch(() => {}).finally(() => { tiltBtn.hidden = true; });
+          }, { once: true });
+        }
+      } else {
+        on(window, 'deviceorientation', onOri, P);
+      }
+    }
     on(htmlEl, 'pointerleave', () => { releaseHold(); clearPointer(); }, P);
     on(window, 'pointercancel', () => { releaseHold(); clearPointer(); }, P);
     on(window, 'pointerup', e => { releaseHold(); if (e.pointerType !== 'mouse') clearPointer(); }, P);
     on(window, 'blur', () => { releaseHold(); clearPointer(); });
     on(window, 'resize', () => { resize(); if (reducedMQ.matches) renderStatic(); else renderDesktopHug(true); }, P);
-    on(window, 'orientationchange', onLayoutChange, P);
+    on(window, 'orientationchange', () => { baseG = baseB = 999; onLayoutChange(); }, P);
     on(window, 'pageshow', onLayoutChange, P);
     if (window.visualViewport) {
       on(window.visualViewport, 'resize', onLayoutChange, P);
@@ -953,7 +999,7 @@ function bootWinterEngine(WASM_URL, retry) {
       for (const el of [htmlEl, doc.body, footerEl, cardEl]) if (el) ro.observe(el, { box: 'border-box' });
     }
     on(doc, 'visibilitychange', () => { if (doc.hidden) stopLoop(); else if (reducedMQ.matches) renderStatic(); else startLoop(); });
-    on(reducedMQ, 'change', () => { if (reducedMQ.matches) { stopLoop(); seedSnowBank(0.13); seedCardSnow(0.65); syncFooterSnow(); syncThemeNow(); } else startLoop(); });
+    on(reducedMQ, 'change', () => { if (reducedMQ.matches) { stopLoop(); parX = parY = parTX = parTY = 0; if (tiltBtn) tiltBtn.hidden = true; seedSnowBank(0.13); seedCardSnow(0.65); syncFooterSnow(); syncThemeNow(); } else startLoop(); });
     on(window, 'blank:theme', syncThemeNow);
 
     // 零闪烁接管：同步完成第 0 帧 GPU 渲染；PWA 独立模式经冷启动视口与安全区落稳门控后再一体化原地淡入
@@ -967,7 +1013,7 @@ function bootWinterEngine(WASM_URL, retry) {
       const readGeo = () => {
         const vr = canvas.getBoundingClientRect(), cr = cardEl ? cardEl.getBoundingClientRect() : vr;
         const cs = getComputedStyle(htmlEl), gp = k => parseFloat(cs.getPropertyValue(k)) || 0;
-        return [vr.width, vr.height, cr.top, cr.bottom, innerHeight, gp('--sat'), gp('--sab')].map(round).join();
+        return [vr.width, vr.height, cr.top - cpy, cr.bottom - cpy, innerHeight, gp('--sat'), gp('--sab')].map(round).join();
       };
       let lastGeo = readGeo();
       const waitSettle = () => {

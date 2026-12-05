@@ -353,6 +353,7 @@ ${NORMALIZE_CSS}
             transition: filter .2s, transform .2s;
         }
 
+        .theme-toggle[hidden],
         .update-pill[hidden] {
             display: none;
         }
@@ -409,7 +410,13 @@ ${NORMALIZE_CSS}
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            transition: background-color .2s, transform .2s;
+            transition: background-color .2s, transform .2s, opacity .22s;
+        }
+
+        .theme-toggle:disabled {
+            opacity: 0;
+            transform: translateZ(0) scale(.84);
+            pointer-events: none;
         }
 
         .theme-toggle:hover {
