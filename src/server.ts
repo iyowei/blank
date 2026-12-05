@@ -1,8 +1,9 @@
 // HTTP 服务与内存预压缩静态直出核心模块
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import zlib from "node:zlib";
-import { buildBlankPage } from "./page.ts";
+import { SITE_MOTTOS, WASM_ARTIFACT_REL_PATH } from "./config.ts";
+import { buildBlankPage, buildExternalEngineJs, type DeliveryMode } from "./page.ts";
 
 export interface PageVariant {
   readonly encoding: "br" | "gzip" | "raw";
@@ -15,15 +16,31 @@ export interface PageVariant {
   readonly notModifiedTemplate: Response;
 }
 
+export interface AssetVariants {
+  readonly br: PageVariant;
+  readonly gzip: PageVariant;
+  readonly raw: PageVariant;
+}
+
+export interface CreateBlankAppOptions {
+  readonly year?: number;
+  readonly deliveryMode?: DeliveryMode;
+}
+
 export interface BlankApp {
-  readonly variants: {
-    readonly br: PageVariant;
-    readonly gzip: PageVariant;
-    readonly raw: PageVariant;
-  };
+  readonly deliveryMode: DeliveryMode;
+  readonly version: string;
+  readonly variants: AssetVariants;
+  readonly wasmPath: string;
+  readonly wasmVariants: AssetVariants;
+  readonly enginePath: string | null;
+  readonly engineVariants: AssetVariants | null;
   readonly rawBytes: number;
   readonly brBytes: number;
   readonly gzBytes: number;
+  readonly wasmRawBytes: number;
+  readonly wasmBrBytes: number;
+  readonly engineBrBytes: number;
   readonly fetch: (request: Request) => Response;
 }
 
@@ -36,7 +53,10 @@ const SECURITY_HEADERS: Record<string, string> = Object.freeze({
   "Cross-Origin-Opener-Policy": "same-origin",
 });
 
-const HTML_CACHE_CONTROL = "public, max-age=60, s-maxage=600, stale-while-revalidate=86400";
+// HTML 主文档禁止浏览器陈旧复用，每次冷启动走 ETag 条件校验（304 零字节体 / 200 即刻更新）；
+// rwpn 边缘层通过 proxy_ignore_headers Vary Cache-Control 与 proxy_cache_valid 200 10m 独立管理内存盘缓存
+const HTML_CACHE_CONTROL = "no-cache";
+const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 const HEALTH_HEADERS = new Headers({
   ...SECURITY_HEADERS,
@@ -177,7 +197,7 @@ function toBodyBytes(buf: Uint8Array): Uint8Array<ArrayBuffer> {
 }
 
 function resolveSiteUpdatedDate(): Date {
-  const envTime = process.env.SITE_UPDATED_AT?.trim();
+  const envTime = process.env["SITE_UPDATED_AT"]?.trim();
   if (envTime) {
     const parsed = new Date(envTime);
     if (!Number.isNaN(parsed.getTime())) {
@@ -185,9 +205,20 @@ function resolveSiteUpdatedDate(): Date {
     }
   }
   let maxMs = 0;
-  for (const name of ["page.ts", "normalize.ts", "server.ts", "index.ts"]) {
+  const watchFiles = [
+    "page.ts",
+    "styles.ts",
+    "shaders.ts",
+    "client.ts",
+    "config.ts",
+    "normalize.ts",
+    "server.ts",
+    "index.ts",
+    WASM_ARTIFACT_REL_PATH,
+  ];
+  for (const rel of watchFiles) {
     try {
-      const mtime = statSync(join(import.meta.dir, name)).mtimeMs;
+      const mtime = statSync(join(import.meta.dir, rel)).mtimeMs;
       if (mtime > maxMs) maxMs = mtime;
     } catch {
       // 忽略单文件 stat 失败，退化至其余源码或当前时间
@@ -205,19 +236,20 @@ function createVariant(
   encoding: "br" | "gzip" | "raw",
   body: Uint8Array<ArrayBuffer>,
   etag: string,
-  baseHtmlHeaders: Record<string, string>,
+  baseHeaders: Record<string, string>,
+  cacheControl: string,
   lastModified: string,
   siteUpdated: string,
 ): PageVariant {
   const okHeadersObj: Record<string, string> =
     encoding === "raw"
       ? {
-          ...baseHtmlHeaders,
+          ...baseHeaders,
           "Content-Length": String(body.byteLength),
           ETag: etag,
         }
       : {
-          ...baseHtmlHeaders,
+          ...baseHeaders,
           "Content-Encoding": encoding,
           "Content-Length": String(body.byteLength),
           ETag: etag,
@@ -225,7 +257,7 @@ function createVariant(
 
   const notModifiedHeadersObj: Record<string, string> = {
     ...SECURITY_HEADERS,
-    "Cache-Control": HTML_CACHE_CONTROL,
+    "Cache-Control": cacheControl,
     Vary: "Accept-Encoding",
     "Last-Modified": lastModified,
     "X-Site-Updated": siteUpdated,
@@ -253,78 +285,194 @@ function createVariant(
   });
 }
 
-/**
- * 构建无副作用的请求处理应用实例，启动时一次性完成页面渲染、SHA-256 CSP、预压缩与 Response 模板冻结。
- */
-export function createBlankApp(year: number = new Date().getFullYear()): BlankApp {
-  const { html, styleHash, scriptHash } = buildBlankPage(year);
-  const rawHtmlBytes = new TextEncoder().encode(html);
-
-  const brHtmlBytes = toBodyBytes(
-    zlib.brotliCompressSync(rawHtmlBytes, {
+function precompressAsset(
+  rawBytes: Uint8Array<ArrayBuffer>,
+  digest: string,
+  baseHeaders: Record<string, string>,
+  cacheControl: string,
+  lastModified: string,
+  siteUpdated: string,
+): AssetVariants {
+  const brBytes = toBodyBytes(
+    zlib.brotliCompressSync(rawBytes, {
       params: {
         [zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY,
       },
     }),
   );
+  const gzBytes = toBodyBytes(Bun.gzipSync(rawBytes, { level: 9 }));
 
-  const gzHtmlBytes = toBodyBytes(Bun.gzipSync(rawHtmlBytes, { level: 9 }));
+  return Object.freeze({
+    br: createVariant(
+      "br",
+      brBytes,
+      `"${digest}-br"`,
+      baseHeaders,
+      cacheControl,
+      lastModified,
+      siteUpdated,
+    ),
+    gzip: createVariant(
+      "gzip",
+      gzBytes,
+      `"${digest}-gz"`,
+      baseHeaders,
+      cacheControl,
+      lastModified,
+      siteUpdated,
+    ),
+    raw: createVariant(
+      "raw",
+      rawBytes,
+      `"${digest}"`,
+      baseHeaders,
+      cacheControl,
+      lastModified,
+      siteUpdated,
+    ),
+  });
+}
 
+function servePrecompressed(request: Request, isHead: boolean, variants: AssetVariants): Response {
+  const acceptEncoding = request.headers.get("accept-encoding");
+  const variant = supportsEncoding(acceptEncoding, "br")
+    ? variants.br
+    : supportsEncoding(acceptEncoding, "gzip")
+      ? variants.gzip
+      : variants.raw;
+
+  if (matchesEtag(request.headers.get("if-none-match"), variant.etag)) {
+    return variant.notModifiedTemplate.clone();
+  }
+
+  return isHead ? variant.headTemplate.clone() : variant.okTemplate.clone();
+}
+
+function resolveDefaultDeliveryMode(): DeliveryMode {
+  const env = process.env["BLANK_DELIVERY_MODE"]?.trim();
+  if (env === "inline-sync" || env === "external-defer" || env === "inline-after-paint") {
+    return env;
+  }
+  return "external-defer";
+}
+
+/**
+ * 构建无副作用请求处理应用实例：启动期一次性完成 dist/wasm/winter.wasm 读取、页面构建、SHA-256 CSP、预压缩与模板冻结。
+ */
+export function createBlankApp(
+  yearOrOptions: number | CreateBlankAppOptions = new Date().getFullYear(),
+): BlankApp {
+  const opts: CreateBlankAppOptions =
+    typeof yearOrOptions === "number" ? { year: yearOrOptions } : yearOrOptions;
+  const year = opts.year ?? new Date().getFullYear();
+  const deliveryMode: DeliveryMode = opts.deliveryMode ?? resolveDefaultDeliveryMode();
+
+  const rawWasmBytes = toBodyBytes(readFileSync(join(import.meta.dir, WASM_ARTIFACT_REL_PATH)));
+  const wasmDigest = new Bun.CryptoHasher("sha256").update(rawWasmBytes).digest("hex").slice(0, 12);
+  const wasmPath = `/assets/winter.${wasmDigest.slice(0, 8)}.wasm`;
+
+  const updatedDate = resolveSiteUpdatedDate();
+  const lastModified = updatedDate.toUTCString();
+  const siteUpdated = formatIsoCst(updatedDate);
+
+  let enginePath: string | null = null;
+  let engineVariants: AssetVariants | null = null;
+
+  if (deliveryMode === "external-defer") {
+    const extJs = buildExternalEngineJs(wasmPath);
+    const rawEngineBytes = new TextEncoder().encode(extJs);
+    const engDigest = new Bun.CryptoHasher("sha256")
+      .update(rawEngineBytes)
+      .digest("hex")
+      .slice(0, 12);
+    enginePath = `/assets/engine.${engDigest.slice(0, 8)}.js`;
+    engineVariants = precompressAsset(
+      rawEngineBytes,
+      `${engDigest}-j`,
+      {
+        ...SECURITY_HEADERS,
+        "Content-Type": "text/javascript; charset=utf-8",
+        "Cache-Control": IMMUTABLE_CACHE_CONTROL,
+        Vary: "Accept-Encoding",
+        "Last-Modified": lastModified,
+        "X-Site-Updated": siteUpdated,
+      },
+      IMMUTABLE_CACHE_CONTROL,
+      lastModified,
+      siteUpdated,
+    );
+  }
+
+  const page = buildBlankPage({
+    year,
+    mottos: SITE_MOTTOS,
+    wasmPath,
+    deliveryMode,
+    siteUpdated,
+    ...(enginePath ? { engineScriptPath: enginePath } : {}),
+  });
+  const rawHtmlBytes = new TextEncoder().encode(page.html);
   const htmlDigest = new Bun.CryptoHasher("sha256").update(rawHtmlBytes).digest("hex").slice(0, 16);
+
+  const scriptSrcTokens = [
+    ...page.scriptHashes.map((h) => `'sha256-${h}'`),
+    ...(enginePath ? ["'self'"] : []),
+    "'wasm-unsafe-eval'",
+  ];
+
   const pageCsp = [
     "default-src 'none'",
-    `style-src 'sha256-${styleHash}'`,
-    `script-src 'sha256-${scriptHash}'`,
+    `style-src 'sha256-${page.styleHash}'`,
+    `script-src ${scriptSrcTokens.join(" ")}`,
+    "connect-src 'self'",
     "img-src 'self' data:",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
   ].join("; ");
 
-  const updatedDate = resolveSiteUpdatedDate();
-  const lastModified = updatedDate.toUTCString();
-  const siteUpdated = formatIsoCst(updatedDate);
+  const preloadLinks = [
+    ...(enginePath ? [`<${enginePath}>; rel=preload; as=script`] : []),
+    `<${wasmPath}>; rel=preload; as=fetch; crossorigin=anonymous`,
+  ];
 
   const baseHtmlHeaders: Record<string, string> = {
     ...SECURITY_HEADERS,
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": pageCsp,
+    Link: preloadLinks.join(", "),
     "Cache-Control": HTML_CACHE_CONTROL,
+    Vary: "Accept-Encoding",
+    "Last-Modified": lastModified,
+    "X-Site-Updated": siteUpdated,
+    "X-Site-Version": page.version,
+  };
+
+  const baseWasmHeaders: Record<string, string> = {
+    ...SECURITY_HEADERS,
+    "Content-Type": "application/wasm",
+    "Cache-Control": IMMUTABLE_CACHE_CONTROL,
     Vary: "Accept-Encoding",
     "Last-Modified": lastModified,
     "X-Site-Updated": siteUpdated,
   };
 
-  const brVariant = createVariant(
-    "br",
-    brHtmlBytes,
-    `"${htmlDigest}-br"`,
-    baseHtmlHeaders,
-    lastModified,
-    siteUpdated,
-  );
-  const gzVariant = createVariant(
-    "gzip",
-    gzHtmlBytes,
-    `"${htmlDigest}-gz"`,
-    baseHtmlHeaders,
-    lastModified,
-    siteUpdated,
-  );
-  const rawVariant = createVariant(
-    "raw",
+  const variants = precompressAsset(
     rawHtmlBytes,
-    `"${htmlDigest}"`,
+    htmlDigest,
     baseHtmlHeaders,
+    HTML_CACHE_CONTROL,
     lastModified,
     siteUpdated,
   );
-
-  const variants = Object.freeze({
-    br: brVariant,
-    gzip: gzVariant,
-    raw: rawVariant,
-  });
+  const wasmVariants = precompressAsset(
+    rawWasmBytes,
+    `${wasmDigest}-w`,
+    baseWasmHeaders,
+    IMMUTABLE_CACHE_CONTROL,
+    lastModified,
+    siteUpdated,
+  );
 
   let cachedHealthSec = -1;
   let cachedHealthResp = HEALTH_HEAD_TEMPLATE;
@@ -338,52 +486,56 @@ export function createBlankApp(year: number = new Date().getFullYear()): BlankAp
     const pathname = extractPathname(request.url);
     const isHead = method === "HEAD";
 
-    switch (pathname) {
-      case "/": {
-        const acceptEncoding = request.headers.get("accept-encoding");
-        const variant = supportsEncoding(acceptEncoding, "br")
-          ? brVariant
-          : supportsEncoding(acceptEncoding, "gzip")
-            ? gzVariant
-            : rawVariant;
-
-        if (matchesEtag(request.headers.get("if-none-match"), variant.etag)) {
-          return variant.notModifiedTemplate.clone();
-        }
-
-        return isHead ? variant.headTemplate.clone() : variant.okTemplate.clone();
-      }
-
-      case "/api/health": {
-        if (isHead) {
-          return HEALTH_HEAD_TEMPLATE.clone();
-        }
-
-        const nowMs = Date.now();
-        const sec = (nowMs / 1000) | 0;
-        if (sec !== cachedHealthSec) {
-          cachedHealthSec = sec;
-          cachedHealthResp = new Response(
-            `{"status":"running","message":"如天行健，自强不息","updatedAt":"${siteUpdated}","timestamp":"${new Date(nowMs).toISOString()}"}`,
-            HEALTH_OK_INIT,
-          );
-        }
-        return cachedHealthResp.clone();
-      }
-
-      case "/favicon.ico":
-        return FAVICON_TEMPLATE.clone();
-
-      default:
-        return isHead ? NOT_FOUND_HEAD_TEMPLATE.clone() : NOT_FOUND_TEMPLATE.clone();
+    if (pathname === "/") {
+      return servePrecompressed(request, isHead, variants);
     }
+
+    if (pathname === wasmPath) {
+      return servePrecompressed(request, isHead, wasmVariants);
+    }
+
+    if (enginePath && engineVariants && pathname === enginePath) {
+      return servePrecompressed(request, isHead, engineVariants);
+    }
+
+    if (pathname === "/api/health") {
+      if (isHead) {
+        return HEALTH_HEAD_TEMPLATE.clone();
+      }
+
+      const nowMs = Date.now();
+      const sec = (nowMs / 1000) | 0;
+      if (sec !== cachedHealthSec) {
+        cachedHealthSec = sec;
+        cachedHealthResp = new Response(
+          `{"status":"running","message":"如天行健，自强不息","version":"${page.version}","updatedAt":"${siteUpdated}","timestamp":"${new Date(nowMs).toISOString()}"}`,
+          HEALTH_OK_INIT,
+        );
+      }
+      return cachedHealthResp.clone();
+    }
+
+    if (pathname === "/favicon.ico") {
+      return FAVICON_TEMPLATE.clone();
+    }
+
+    return isHead ? NOT_FOUND_HEAD_TEMPLATE.clone() : NOT_FOUND_TEMPLATE.clone();
   }
 
   return {
+    deliveryMode,
+    version: page.version,
     variants,
-    rawBytes: rawHtmlBytes.byteLength,
-    brBytes: brHtmlBytes.byteLength,
-    gzBytes: gzHtmlBytes.byteLength,
+    wasmPath,
+    wasmVariants,
+    enginePath,
+    engineVariants,
+    rawBytes: variants.raw.body.byteLength,
+    brBytes: variants.br.body.byteLength,
+    gzBytes: variants.gzip.body.byteLength,
+    wasmRawBytes: wasmVariants.raw.body.byteLength,
+    wasmBrBytes: wasmVariants.br.body.byteLength,
+    engineBrBytes: engineVariants ? engineVariants.br.body.byteLength : 0,
     fetch,
   };
 }
