@@ -211,13 +211,13 @@ ${NORMALIZE_CSS}
             -webkit-backdrop-filter: blur(18px) saturate(1.25);
         }
 
-        @media (max-width: 780px) {
+        @media (max-width: 1024px), (hover: none), (pointer: coarse) {
             .front-canvas {
                 -webkit-mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, .35) 20px, #000 56px, #000 calc(100% - 44px), rgba(0, 0, 0, .35) calc(100% - 14px), transparent 100%);
                 mask-image: linear-gradient(to bottom, transparent 0px, rgba(0, 0, 0, .35) 20px, #000 56px, #000 calc(100% - 44px), rgba(0, 0, 0, .35) calc(100% - 14px), transparent 100%);
             }
             .footer {
-                padding: 14px max(14px, env(safe-area-inset-right, 0px)) max(26px, calc(env(safe-area-inset-bottom, 0px) + 16px)) max(14px, env(safe-area-inset-left, 0px));
+                padding: 14px max(16px, env(safe-area-inset-right, 0px)) max(26px, calc(env(safe-area-inset-bottom, 0px) + 16px)) max(16px, env(safe-area-inset-left, 0px));
             }
             [data-pwa="1"] .footer {
                 padding-bottom: max(50px, calc(env(safe-area-inset-bottom, 34px) + 16px));
@@ -227,8 +227,9 @@ ${NORMALIZE_CSS}
             }
         }
 
-        /* iOS PWA 独立模式首帧预留 50px（34px Home 指示条 + 16px），杜绝 env(safe-area-inset-bottom) 异步解析引起卡片向上滑入 */
-        @media (display-mode: standalone) and (max-width: 780px) {
+        @media (display-mode: standalone) and (max-width: 1024px),
+            (display-mode: standalone) and (hover: none),
+            (display-mode: standalone) and (pointer: coarse) {
             .footer {
                 padding-bottom: max(50px, calc(env(safe-area-inset-bottom, 34px) + 16px));
             }

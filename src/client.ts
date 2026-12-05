@@ -89,6 +89,7 @@ function bootWinterEngine(WASM_URL, retry) {
   const attr = (k, v) => (v === undefined ? htmlEl.getAttribute(k) : htmlEl.setAttribute(k, v));
   const darkMQ = matchMedia('(prefers-color-scheme: dark)');
   const reducedMQ = matchMedia('(prefers-reduced-motion: reduce)');
+  const compactMQ = matchMedia('(hover:none),(pointer:coarse)');
   const isDark = () => {
     const t = attr('data-theme');
     return t === 'dark' || (!t && darkMQ.matches);
@@ -310,8 +311,7 @@ function bootWinterEngine(WASM_URL, retry) {
     }
 
     function computeSnowCaps(w, h) {
-      const mob = w <= 780;
-      const midCap = mob ? max(52, min(104, h * 0.12)) : max(72, min(152, h * 0.15));
+      const midCap = max(72, min(152, h * 0.15));
       const edgeBoost = midCap * 0.46;
       let pk = 1;
       for (let i = 0; i <= SNOW_COLS; i++) {
@@ -320,7 +320,7 @@ function bootWinterEngine(WASM_URL, retry) {
         const bank = lb * lb * (3 - 2 * lb) * 0.88 + rb * rb * (3 - 2 * rb) * 1.08;
         const hills = sin(u * 11.4 + 0.5) * 0.085 + sin(u * 23.1 + 2.1) * 0.055 + cos(u * 39.7 + 1.1) * 0.025;
         let shelter = 1;
-        if (cardW > 36 && x >= cardL - 36 && x <= cardR + 36) {
+        if (cardW > 36 && height - cardB < 140 && x >= cardL - 36 && x <= cardR + 36) {
           const t = min(1, max(0, (x - cardL + 36) / 48), max(0, (cardR + 36 - x) / 48));
           shelter = 1 - 0.52 * t * t * (3 - 2 * t);
         }
@@ -468,7 +468,7 @@ function bootWinterEngine(WASM_URL, retry) {
       if (nextW <= 0 || nextH <= 0) return;
       const prevW = width || nextW, prevH = height || nextH;
       width = nextW; height = nextH; dpr = min(devicePixelRatio || 1, 2);
-      isCompact = width <= 780;
+      isCompact = compactMQ.matches || width <= 1024;
 
       const bw = max(1, floor(width * dpr)), bh = max(1, floor(height * dpr));
       canvas.width = bw; canvas.height = bh;
