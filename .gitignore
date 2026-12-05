@@ -463,4 +463,5 @@ CLAUDE.local.md
 /dist/target/
 /dist/images/
 /dist/assets/
+/dist/lighthouse/
 *.tar.gz

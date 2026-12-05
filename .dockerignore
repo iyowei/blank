@@ -50,6 +50,7 @@ Cargo.lock
 target/
 dist/target/
 dist/images/
+dist/lighthouse/
 src/wasm/
 src/seasons/
 src/**/*.rs
