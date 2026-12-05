@@ -8,9 +8,12 @@ WORKDIR /app
 RUN addgroup -g 1001 -S bunuser && \
     adduser -S -u 1001 -G bunuser bunuser
 
-# 复制 TypeScript 源码，收紧目录与文件只读权限防容器内篡改
+# 复制纯 TypeScript 源码与 dist/wasm 预编译产物，收紧只读权限防容器内篡改
 COPY --chown=root:bunuser src/ ./src/
-RUN chmod 550 ./src && chmod 440 ./src/*.ts
+COPY --chown=root:bunuser dist/wasm/ ./dist/wasm/
+RUN find ./src ./dist -type d -exec chmod 550 {} + && \
+    find ./src -type f -name '*.ts' -exec chmod 440 {} + && \
+    find ./dist/wasm -type f -name '*.wasm' -exec chmod 440 {} +
 
 # 切换到非 root 用户
 USER bunuser

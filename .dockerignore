@@ -24,6 +24,8 @@ logs
 
 # 备份文件
 *.backup*
+*.modified
+*.deleted
 
 # 临时文件
 tmp/
@@ -37,6 +39,18 @@ Dockerfile
 README.md
 *.md
 
-# 其他
+# 环境变量
 .env
 .env.*
+
+# Rust Wasm 源码与构建中间缓存（容器仅打包 dist/wasm/*.wasm 与 src/**/*.ts）
+.cargo/
+Cargo.toml
+Cargo.lock
+target/
+dist/target/
+dist/images/
+src/wasm/
+src/seasons/
+src/**/*.rs
+*.tar.gz
