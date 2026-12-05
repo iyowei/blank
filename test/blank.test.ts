@@ -209,6 +209,11 @@ describe("BlankApp HTTP handler", () => {
     expect(engineRaw).toContain("navigator.standalone");
     expect(engineRaw).toContain("/api/health");
     expect(engineRaw).toContain("pwa-update");
+    // 回归锁定：BFCache 冻结保活、WebGL 上下文丢失监听/ResizeObserver 回收、无 WebGL2 降级派发 blank:ready
+    expect(engineRaw).toContain("removeEventListener");
+    expect(engineRaw).toContain("disconnect");
+    expect(engineRaw).toMatch(/pagehide[\s\S]{0,60}persisted/);
+    expect((engineRaw.match(/blank:ready/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect(engineRaw).not.toContain("spring");
     expect(engineRaw).not.toContain("summer");
     expect(engineRaw).not.toContain("autumn");

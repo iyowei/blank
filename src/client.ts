@@ -83,9 +83,11 @@ window.addEventListener('blank:ready', syncThemeMeta);
 
 export function buildEngineBody(): string {
   return `
-function bootWinterEngine(WASM_URL, retry) {
+let pokeUpdate, disposeGl;
+function bootWinterEngine(WASM_URL, retry = 0) {
   const doc = document, htmlEl = doc.documentElement, $ = id => doc.getElementById(id);
-  const on = (t, ev, fn, o) => t.addEventListener(ev, fn, o);
+  let offs, stopCur, dead;
+  const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); if (offs) offs.push(() => t.removeEventListener(ev, fn, o)); };
   const attr = (k, v) => (v === undefined ? htmlEl.getAttribute(k) : htmlEl.setAttribute(k, v));
   const darkMQ = matchMedia('(prefers-color-scheme: dark)');
   const reducedMQ = matchMedia('(prefers-reduced-motion: reduce)');
@@ -98,13 +100,12 @@ function bootWinterEngine(WASM_URL, retry) {
   // 识别 PWA 独立应用与普通浏览器：仅 PWA 模式主动比对远程构建指纹，发现更新时展示卡片内刷新按钮
   const isPwa = attr('data-pwa') === '1' || matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches || !!navigator.standalone;
   const curVer = attr('data-v') || '';
-  let pokeUpdate = null, disposeGl = null, stopCur = null, dead = false;
   if (isPwa) {
     attr('data-pwa', '1');
     const updBtn = $('pwa-update');
     if (curVer && updBtn && !updBtn.dataset.b) {
       updBtn.dataset.b = '1';
-      let busy = false, hidden = false, last = 0, nextVer = '', updTid = 0;
+      let busy, hidden, last = 0, nextVer, updTid;
       const runCheck = gap => {
         if (busy || doc.hidden || Date.now() - last < gap) return;
         busy = true;
@@ -128,7 +129,7 @@ function bootWinterEngine(WASM_URL, retry) {
       on(updBtn, 'click', () => {
         updBtn.disabled = true;
         if (updBtn.lastChild) updBtn.lastChild.textContent = '更新中';
-        if (disposeGl) disposeGl();
+        disposeGl?.();
         const url = '/?_u=' + (nextVer || 1) + '&t=' + Date.now();
         fetch('/', { cache: 'reload' }).catch(() => {}).finally(() => setTimeout(() => location.replace(url), 60));
       });
@@ -148,25 +149,37 @@ function bootWinterEngine(WASM_URL, retry) {
     : Promise.resolve(null);
 
   const canvas = $('ambient-canvas');
-  const failGl = () => { attr('data-gl', '0'); attr('data-ready', '1'); };
+  // 统一回收本轮 WebGL 实例挂接的监听与 ResizeObserver，防止 context 丢失重连后旧闭包泄漏并报 INVALID_OPERATION
+  const tearDown = () => { dead = 1; stopCur?.(); if (offs) while (offs.length) offs.pop()(); };
+  // 降级无 WebGL2 时同步派发 blank:ready，确保 PWA 暗色 theme-color 从 #000000 切回 #1a1a1a
+  const failGl = () => { tearDown(); attr('data-gl', '0'); attr('data-ready', '1'); window.dispatchEvent(new Event('blank:ready')); };
   if (!canvas || !canvas.getContext) { failGl(); return; }
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
   if (!gl || gl.isContextLost()) {
-    if ((retry || 0) < 2) { setTimeout(() => bootWinterEngine(WASM_URL, (retry || 0) + 1), 180); return; }
+    if (retry < 2) { setTimeout(() => bootWinterEngine(WASM_URL, retry + 1), 180); return; }
     failGl();
     return;
   }
-  on(canvas, 'webglcontextlost', e => { e.preventDefault(); dead = true; if (stopCur) stopCur(); }, { once: true });
-  on(canvas, 'webglcontextrestored', () => bootWinterEngine(WASM_URL, 0), { once: true });
-  on(window, 'pagehide', () => { if (disposeGl) disposeGl(); }, { once: true });
+  on(canvas, 'webglcontextrestored', () => bootWinterEngine(WASM_URL), { once: true });
+  offs = [];
+  disposeGl = () => {
+    tearDown();
+    const lc = gl.getExtension('WEBGL_lose_context');
+    if (lc && !gl.isContextLost()) lc.loseContext();
+    canvas.width = canvas.height = 0;
+  };
+  on(canvas, 'webglcontextlost', e => { e.preventDefault(); tearDown(); }, { once: true });
+  // BFCache 切出时仅停帧保活上下文，真实卸载再释放 WebGL2，防止浏览器后退返回后画布 0x0 且卡片透明
+  on(window, 'pagehide', e => (e.persisted ? stopCur?.() : disposeGl()));
 
   const frontCanvas = $('front-canvas');
   const frontCtx = frontCanvas && frontCanvas.getContext ? frontCanvas.getContext('2d') : null;
   const frostCanvas = $('frost-canvas');
   // 移动端不绘制桌面底雪裙边，延迟创建 2D 上下文免除 5MB+ 离屏帧缓冲分配
-  let frostCtx = null;
+  let frostCtx;
   const footerEl = doc.querySelector('.footer');
   const cardEl = doc.querySelector('.footer-card');
+  if (cardEl) cardEl.style.translate = '0px 0px';
 
   const { sin, cos, abs, min, max, hypot, random, round, floor, sqrt, PI } = Math;
   const TAU = PI * 2;
@@ -192,11 +205,12 @@ function bootWinterEngine(WASM_URL, retry) {
     return p;
   }
 
-  let progSnow = null, progFlake = null, progComp = null;
+  let progSnow, progFlake, progComp;
   const parallelExt = gl.getExtension('KHR_parallel_shader_compile');
   const gpp = (p, k) => gl.getProgramParameter(p, k);
 
   function finishBoot() {
+    if (dead) return;
     if (!gpp(progSnow, gl.LINK_STATUS) || !gpp(progFlake, gl.LINK_STATUS) || !gpp(progComp, gl.LINK_STATUS)) { failGl(); return; }
 
     const uLoc = (p, ks) => {
@@ -903,13 +917,6 @@ function bootWinterEngine(WASM_URL, retry) {
     const startLoop = () => { if (!dead && !reducedMQ.matches && !doc.hidden && !rafId) { lastTs = 0; rafId = requestAnimationFrame(frame); } };
     const stopLoop = () => { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } };
     stopCur = stopLoop;
-    disposeGl = () => {
-      dead = true;
-      stopLoop();
-      const lc = gl.getExtension('WEBGL_lose_context');
-      if (lc && !gl.isContextLost()) lc.loseContext();
-      canvas.width = canvas.height = 0;
-    };
     const renderStatic = () => { frostReady = frostReadyTarget; deepSnowMix = snowDeep ? 1 : 0; render(0); renderDesktopHug(true); };
     const syncThemeNow = () => { if (reducedMQ.matches) { themeMix = isDark() ? 1 : 0; frostLevel = 1; renderStatic(); } };
     const setPar = (x, y) => {
@@ -971,12 +978,12 @@ function bootWinterEngine(WASM_URL, retry) {
     };
     const DOE = window.DeviceOrientationEvent, tiltBtn = $('tilt-btn');
     if (DOE && compactMQ.matches) {
-      if (DOE.requestPermission) {
+      if (DOE.requestPermission && !tiltBtn?.dataset.g) {
         if (tiltBtn && !tiltBtn.disabled && !reducedMQ.matches) {
           tiltBtn.hidden = false;
           on(tiltBtn, 'click', () => {
             tiltBtn.disabled = true;
-            DOE.requestPermission().then(s => { if (s === 'granted') on(window, 'deviceorientation', onOri, P); }).catch(() => {}).finally(() => { tiltBtn.hidden = true; });
+            DOE.requestPermission().then(s => { if (s === 'granted') { tiltBtn.dataset.g = '1'; on(window, 'deviceorientation', onOri, P); } }).catch(() => {}).finally(() => { tiltBtn.hidden = true; });
           }, { once: true });
         }
       } else {
@@ -989,7 +996,7 @@ function bootWinterEngine(WASM_URL, retry) {
     on(window, 'blur', () => { releaseHold(); clearPointer(); });
     on(window, 'resize', () => { resize(); if (reducedMQ.matches) renderStatic(); else renderDesktopHug(true); }, P);
     on(window, 'orientationchange', () => { baseG = baseB = 999; onLayoutChange(); }, P);
-    on(window, 'pageshow', onLayoutChange, P);
+    on(window, 'pageshow', e => { onLayoutChange(); if (e.persisted) startLoop(); }, P);
     if (window.visualViewport) {
       on(window.visualViewport, 'resize', onLayoutChange, P);
       on(window.visualViewport, 'scroll', onLayoutChange, P);
@@ -997,6 +1004,7 @@ function bootWinterEngine(WASM_URL, retry) {
     if (typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(onLayoutChange);
       for (const el of [htmlEl, doc.body, footerEl, cardEl]) if (el) ro.observe(el, { box: 'border-box' });
+      offs.push(() => ro.disconnect());
     }
     on(doc, 'visibilitychange', () => { if (doc.hidden) stopLoop(); else if (reducedMQ.matches) renderStatic(); else startLoop(); });
     on(reducedMQ, 'change', () => { if (reducedMQ.matches) { stopLoop(); parX = parY = parTX = parTY = 0; if (tiltBtn) tiltBtn.hidden = true; seedSnowBank(0.13); seedCardSnow(0.65); syncFooterSnow(); syncThemeNow(); } else startLoop(); });
@@ -1017,7 +1025,7 @@ function bootWinterEngine(WASM_URL, retry) {
       };
       let lastGeo = readGeo();
       const waitSettle = () => {
-        if (attr('data-ready') === '1') return;
+        if (dead || attr('data-ready') === '1') return;
         const now = performance.now(), geo = readGeo();
         if (geo !== lastGeo) {
           lastGeo = geo;
@@ -1040,7 +1048,7 @@ function bootWinterEngine(WASM_URL, retry) {
       attr('data-ready', '1');
     }
     if (!reducedMQ.matches) startLoop();
-    else for (const ms of [150, 450]) setTimeout(onLayoutChange, ms);
+    else for (const ms of [150, 450]) setTimeout(() => !dead && onLayoutChange(), ms);
 
     // 将 Wasm DLA 烘焙推迟到独立宏任务，彻底切断与 finishBoot 首帧渲染的 Microtask 黏连，消除主线程长任务
     wasmPromise.then(inst => {
