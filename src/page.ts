@@ -227,6 +227,7 @@ export function buildBlankPage(
   const html =
     `<!DOCTYPE html><html lang="zh-CN" data-v="${version}"><head><meta charset="UTF-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">` +
+    `<meta name="description" content="${fallbackMotto}">` +
     `<meta name="apple-mobile-web-app-capable" content="yes">` +
     `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">` +
     `<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">` +
@@ -236,7 +237,7 @@ export function buildBlankPage(
     `<title>${SITE_TITLE}</title><style>${COMPILED.styleText}</style>` +
     `<script>${COMPILED.headBootJs}</script></head>` +
     `<body><canvas id="ambient-canvas" class="ambient-canvas" aria-hidden="true"></canvas>` +
-    `<footer class="footer"><div class="footer-card">` +
+    `<main class="footer"><div class="footer-card">` +
     `<div class="card-body"><div class="card-head"><p class="card-motto" id="site-motto">${fallbackMotto}</p>` +
     `<button type="button" class="theme-toggle" id="tilt-btn" hidden aria-label="倾斜视差">` +
     `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6l7-2 4 14-7 2zM3.8 9.5a7 7 0 0 0 0 5M20.2 9.5a7 7 0 0 1 0 5"/></svg>` +
@@ -253,7 +254,7 @@ export function buildBlankPage(
     `<span class="update-dot" aria-hidden="true"></span><span>更新</span></button>` +
     `<a class="http3-pill" href="${HTTP3_CHECK_URL}" target="_blank" rel="noopener noreferrer" aria-label="本站支持 HTTP/3" title="本站支持 HTTP/3">` +
     `<span class="http3-dot" aria-hidden="true"></span><span>HTTP/3</span></a>` +
-    `</div></div></div></div></footer>` +
+    `</div></div></div></div></main>` +
     `<canvas id="front-canvas" class="front-canvas" aria-hidden="true"></canvas>` +
     `<canvas id="frost-canvas" class="frost-canvas" aria-hidden="true"></canvas>` +
     `<script>${bodyScript}</script>${extraBodyTags}</body></html>`;
