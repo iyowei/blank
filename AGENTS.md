@@ -16,7 +16,7 @@
 - **源码全部收口在 `src/`**: 包含 `src/index.ts`、`src/config.ts`、`src/shaders.ts`、`src/styles.ts`、`src/normalize.ts`、`src/client.ts`、`src/page.ts`、`src/server.ts` 与 `src/wasm/winter.rs`。
 - **构建产物与中间文件全部收口在 `dist/`**: Cargo (Rust 构建工具) 经 `.cargo/config.toml` 把中间编译目录收在 `dist/target/`, 不会把根目录弄脏; WebAssembly (简称 Wasm, 浏览器里跑的二进制格式) 交付产物统一输出到 `dist/wasm/winter.wasm`; `dist/lighthouse/` 存放本地 Lighthouse 审计报告; `dist/assets/` 与 `dist/images/` 预留给其余构建产物。
 
-线上容器走的不是全仓打包路线, 而是最小只读运行态。镜像里只打包两类文件: `src/**/*.ts` 与 `dist/wasm/*.wasm`。容器内权限收紧为只读 (`550`/`440`), 进程切到非 root 用户 `bunuser` 执行; `.dockerignore` 严格排除 `node_modules`、`dist/target/`、`dist/images/`、`dist/lighthouse/`、`src/wasm/`、`src/**/*.rs`、`*.modified`、`*.deleted` 与 `*.md`。运行容器里既没有 `node_modules/`, 也没有 Rust 工具链。要是运行时代码顺手读了某个被排除路径里的文件, 本地跑得欢, 进容器立刻翻车。
+线上容器走的不是全仓打包路线, 而是最小只读运行态。镜像里只打包两类文件: `src/**/*.ts` 与 `dist/wasm/*.wasm`。容器内权限收紧为只读 (`550`/`440`), 进程切到非 root 用户 `bunuser` 执行; `.dockerignore` 严格排除 `node_modules`、`dist/target/`、`dist/images/`、`dist/lighthouse/`、`docs/`、`src/wasm/`、`src/**/*.rs`、`*.modified`、`*.deleted` 与 `*.md`。运行容器里既没有 `node_modules/`, 也没有 Rust 工具链。要是运行时代码顺手读了某个被排除路径里的文件, 本地跑得欢, 进容器立刻翻车。
 
 ## 改代码时严守首包、安全与样式渲染红线
 页面要做到点开就见内容, 不白屏也不闪屏。我把资源压缩提前到了服务启动期: 首屏只吐骨架和极轻的引导脚本, 大块渲染逻辑拆进可长久缓存的静态文件。落点在 `src/page.ts`: 服务启动时调用 `Bun.build(..., { minify: true })`, 一次性压缩内联 CSS、`<head>` 同步防闪烁微脚本、首屏极简脚本, 以及带内容哈希的不可变资产 `/assets/engine.<hash>.js`。
