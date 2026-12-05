@@ -8,6 +8,7 @@ ${NORMALIZE_CSS}
             --sat: env(safe-area-inset-top, 0px);
             --sab: env(safe-area-inset-bottom, 0px);
             --bg: #fff;
+            --bg0: #fff;
             --fg: #333;
             --mt: #6b7687;
             --cb: rgba(250, 252, 255, .74);
@@ -28,6 +29,7 @@ ${NORMALIZE_CSS}
             :root:not([data-theme]) {
                 color-scheme: dark;
                 --bg: #1a1a1a;
+                --bg0: #000;
                 --fg: #e0e0e0;
                 --mt: #939aa6;
                 --cb: rgba(18, 20, 25, .78);
@@ -48,6 +50,7 @@ ${NORMALIZE_CSS}
         [data-theme="dark"] {
             color-scheme: dark;
             --bg: #1a1a1a;
+            --bg0: #000;
             --fg: #e0e0e0;
             --mt: #939aa6;
             --cb: rgba(18, 20, 25, .78);
@@ -82,10 +85,15 @@ ${NORMALIZE_CSS}
             background: var(--bg);
         }
 
-        /* iOS 桌面独立应用模式（PWA standalone）：head 同步标记 data-pwa="1" 与媒体查询双重命中，冷启动未落稳前将画布与底部卡片一并隐藏，待 59pt 灵动岛视口与安全区稳定后原地同步淡入 */
+        /* iOS 桌面独立应用模式（PWA standalone）：暗色冷启动先以 --bg0（#000）承接原生启动黑屏防跳闪，并隐藏画布、题签与按钮，落稳后 480ms 呼吸渐入 --bg（#1a1a1a）与画面 */
         [data-pwa="1"],
         [data-pwa="1"] body {
             height: 100%;
+        }
+
+        [data-pwa="1"]:not([data-ready="1"]),
+        [data-pwa="1"]:not([data-ready="1"]) body {
+            background: var(--bg0);
         }
 
         [data-pwa="1"]:not([data-ready="1"]) .footer,
@@ -96,7 +104,7 @@ ${NORMALIZE_CSS}
         [data-pwa="1"][data-ready="1"] .footer,
         [data-pwa="1"][data-ready="1"] canvas {
             opacity: 1;
-            transition: opacity .24s ease-out;
+            transition: opacity .42s ease-out;
         }
 
         @media (display-mode: standalone) {
@@ -104,21 +112,12 @@ ${NORMALIZE_CSS}
             body {
                 height: 100%;
             }
-            html:not([data-ready="1"]) .footer,
-            html:not([data-ready="1"]) canvas {
-                opacity: 0;
-            }
-            [data-ready="1"] .footer,
-            [data-ready="1"] canvas {
-                opacity: 1;
-                transition: opacity .24s ease-out;
-            }
         }
 
-        /* 仅在首屏绘制就绪后开启主题平滑过渡，彻底杜绝首屏切换闪烁 */
+        /* 仅在首屏绘制就绪后开启主题平滑过渡，彻底杜绝首屏切换闪烁；PWA 下拉长背景渐入节奏匹配黑屏融出 */
         [data-ready="1"],
         [data-ready="1"] body {
-            transition: background-color .3s, color .3s;
+            transition: background-color .48s ease-out, color .3s;
         }
 
         body {

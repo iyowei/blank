@@ -5,7 +5,7 @@
 // 3) buildEngineBody(): 纯冬日 WebGL2 双 Pass + Wasm DLA 冰霜引擎（并行着色器编译 + iOS PWA 零漂移同步）
 import { MINIFIED_SHADERS } from "./shaders.ts";
 
-export const HEAD_BOOT_SCRIPT = `(()=>{const h=document.documentElement,m=matchMedia('(prefers-color-scheme:dark)');let t='';try{t=localStorage.getItem('theme')||''}catch{}if(t==='dark'||t==='light')h.setAttribute('data-theme',t);if(navigator.standalone||matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches)h.setAttribute('data-pwa','1');const c=(t==='dark'||(!t&&m.matches))?'#1a1a1a':'#ffffff';for(const el of document.querySelectorAll('meta[name="theme-color"]'))el.setAttribute('content',c)})();`;
+export const HEAD_BOOT_SCRIPT = `(()=>{const h=document.documentElement,m=matchMedia('(prefers-color-scheme:dark)');let t='';try{t=localStorage.getItem('theme')||''}catch{}if(t==='dark'||t==='light')h.setAttribute('data-theme',t);const p=navigator.standalone||matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches;if(p)h.setAttribute('data-pwa','1');const c=(t==='dark'||(!t&&m.matches))?(p?'#000000':'#1a1a1a'):'#ffffff';for(const el of document.querySelectorAll('meta[name="theme-color"]'))el.setAttribute('content',c)})();`;
 
 export const FAST_DOM_SCRIPT = `
 const doc = document;
@@ -76,8 +76,9 @@ for (const ev of ['touchstart', 'touchmove']) doc.addEventListener(ev, e => { if
 window.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, nonPassive);
 window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_' || e.key === '0')) e.preventDefault(); });
 if (htmlEl.getAttribute('data-pwa') === '1' || matchMedia('(display-mode:standalone)').matches || navigator.standalone) {
-  setTimeout(() => { if (!htmlEl.getAttribute('data-ready')) htmlEl.setAttribute('data-ready', '1'); }, 1200);
+  setTimeout(() => { if (!htmlEl.getAttribute('data-ready')) { htmlEl.setAttribute('data-ready', '1'); syncThemeMeta(); } }, 1200);
 }
+window.addEventListener('blank:ready', syncThemeMeta);
 `;
 
 export function buildEngineBody(): string {
@@ -984,6 +985,7 @@ function bootWinterEngine(WASM_URL) {
           render(now / 1000);
           renderDesktopHug(true);
           attr('data-ready', '1');
+          window.dispatchEvent(new Event('blank:ready'));
           return;
         }
         requestAnimationFrame(waitSettle);
