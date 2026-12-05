@@ -60,7 +60,8 @@ if (themeBtn) {
   });
 }
 darkMQ.addEventListener('change', () => {
-  if (!store('theme')) {
+  const s = store('theme');
+  if (s !== 'dark' && s !== 'light') {
     htmlEl.removeAttribute('data-theme');
     syncThemeMeta();
     window.dispatchEvent(new Event('blank:theme'));
