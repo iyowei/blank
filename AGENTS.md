@@ -23,7 +23,7 @@
 
 代码一内联, 内容安全策略 (Content Security Policy, 简称 CSP) 反而不能松口。本仓库严禁 `unsafe-inline` 与 JS `'unsafe-eval'`, 白名单只放行内联样式与两段内联脚本 (`<head>` 同步微脚本、首屏极简脚本) 的 SHA-256 哈希、`'self'`、`'wasm-unsafe-eval'` (专供加载 Wasm 模块) 以及 `connect-src 'self'`。这条 CSP 不是走过场的响应头, 而是浏览器端的硬门禁: 缺了对应哈希, 浏览器会直接拦下脚本。以后增改内联样式或脚本, 必须走 `src/page.ts` 的启动期计算流程, 手工往模板里塞散装 `<script>` 只会静默失效。
 
-体积上限同样卡得很死。网络建连后的第一个往返包有物理天花板: QUIC (HTTP/3 底层基于 UDP 的传输协议) 单趟首包预算 12 KB, TCP IW10 (初始拥塞窗口, 首趟能发出的最大字节量) 预算 14.6 KB。首屏 HTML 只要撑破这份首包预算, 浏览器就得多等一整个往返才能拿到剩余内容。当前首屏 HTML 经 Brotli (高压缩率网页算法, 对应 `Accept-Encoding: br`) 压缩后为 `4,186 B` (约 4.2 KB), 单元测试上限必须低于 4,200 B; 引擎脚本加 Wasm 合计 `13,134 B`, 单测上限低于 13,200 B。为了不让关键资源排队等 HTML 解析完再下载, 服务端同时用 HTML 的 `<link rel="preload">` 和 HTTP `Link` 响应头并行预加载 `/assets/engine.<hash>.js` 与 `/assets/winter.<hash>.wasm`。
+体积上限同样卡得很死。网络建连后的第一个往返包有物理天花板: QUIC (HTTP/3 底层基于 UDP 的传输协议) 单趟首包预算 12 KB, TCP IW10 (初始拥塞窗口, 首趟能发出的最大字节量) 预算 14.6 KB。首屏 HTML 只要撑破这份首包预算, 浏览器就得多等一整个往返才能拿到剩余内容。当前首屏 HTML 经 Brotli (高压缩率网页算法, 对应 `Accept-Encoding: br`) 压缩后为 `4,181 B` (约 4.2 KB), 单元测试上限必须低于 4,200 B; 引擎脚本加 Wasm 合计 `13,153 B`, 单测上限低于 13,200 B。为了不让关键资源排队等 HTML 解析完再下载, 服务端同时用 HTML 的 `<link rel="preload">` 和 HTTP `Link` 响应头并行预加载 `/assets/engine.<hash>.js` 与 `/assets/winter.<hash>.wasm`。
 
 HTML 模板里严禁写内联 `onclick=` (直接撞 CSP 拦截); 交互层面全端必须维持禁止手动缩放, 靠 viewport 锁定、`touch-action: none`, 再配合拦截 `gesture*` 事件、多指触摸、`Ctrl`/`Cmd` 滚轮和缩放快捷键这几道防线一起拦住, 改交互代码时别把其中哪一道拆漏。
 
