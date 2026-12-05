@@ -283,7 +283,7 @@ function bootWinterEngine(WASM_URL, retry) {
       const f = max(0, min(cols, u * cols)), idx = f | 0;
       return arr[idx] + (arr[idx < cols ? idx + 1 : cols] - arr[idx]) * (f - idx);
     };
-    const sampleCardSnow = x => (cardW > 28 ? sampleArr(cardSnow, CARD_COLS, (x - cardL - 14) / (cardW - 28)) : 0);
+    const sampleCardSnow = x => (cardW > 48 ? sampleArr(cardSnow, CARD_COLS, (x - cardL - 20) / (cardW - 40)) : 0);
     const sampleSnowHeight = x => (width > 0 ? sampleArr(snowFront, SNOW_COLS, x / width) : 0);
 
     function computeCardCaps() {
@@ -348,16 +348,10 @@ function bootWinterEngine(WASM_URL, retry) {
     }
 
     function syncFooterSnow() {
-      if (isCompact) {
-        if (snowDeep) { snowDeep = false; htmlEl.removeAttribute('data-snow'); }
-        return;
-      }
+      if (isCompact) { snowDeep = false; return; }
       const mid = (snowFront[48] + snowFront[64] + snowFront[80]) / 3;
-      if (!snowDeep && mid > footerClearY + 3) {
-        snowDeep = true; htmlEl.setAttribute('data-snow', 'deep');
-      } else if (snowDeep && mid < footerClearY - 3) {
-        snowDeep = false; htmlEl.removeAttribute('data-snow');
-      }
+      if (!snowDeep && mid > footerClearY + 3) snowDeep = true;
+      else if (snowDeep && mid < footerClearY - 3) snowDeep = false;
     }
 
     function seedFlake(i, w, h, fromTop) {
@@ -591,7 +585,7 @@ function bootWinterEngine(WASM_URL, retry) {
         else if (x > width + margin) x -= width + margin * 2;
 
         const isFront = depth >= 0.82;
-        const onRoof = !isFront && cardW > 36 && depth > 0.38 && x >= cardL + 14 && x <= cardR - 14;
+        const onRoof = !isFront && cardW > 48 && depth > 0.38 && x >= cardL + 20 && x <= cardR - 20;
         const roofSurfY = onRoof ? cardT + 2 - sampleCardSnow(x) : 1e9;
         const surfY = isCompact
           ? 1e9
@@ -600,7 +594,7 @@ function bootWinterEngine(WASM_URL, retry) {
             : height - sampleSnowHeight(x);
 
         if (kind !== 3 && onRoof && py[i] <= cardT + 3 && y >= roofSurfY) {
-          const rc = round(((x - cardL - 14) / (cardW - 28)) * CARD_COLS);
+          const rc = round(((x - cardL - 20) / (cardW - 40)) * CARD_COLS);
           const ramt = kind === 2 ? 1.55 : kind === 1 ? 1.15 : 0.55;
           for (let k = -4; k <= 4; k++) {
             const ri = rc + k;
@@ -683,7 +677,7 @@ function bootWinterEngine(WASM_URL, retry) {
             for (let p = 0; p < puffs; p++) {
               addPuff(pointerX + (random() - 0.5) * 10, rSurf - random() * 2, dvx + (random() - 0.5) * 1.1, min(0, mvy * 0.06) - (0.65 + random() * 1.4), 0.9 + random() * 1.5, 0.45 + random() * 0.38);
             }
-            const rIdx = round(((pointerX - cardL - 14) / (cardW - 28)) * CARD_COLS);
+            const rIdx = round(((pointerX - cardL - 20) / (cardW - 40)) * CARD_COLS);
             for (let k = -2; k <= 2; k++) {
               const ri = rIdx + k;
               if (ri > 0 && ri < CARD_COLS) cardSnow[ri] = max(0, cardSnow[ri] - min(2.4, 0.52 + cardSnow[ri] * 0.045) * (1 - abs(k) * 0.28));
@@ -867,7 +861,7 @@ function bootWinterEngine(WASM_URL, retry) {
       gl.uniform1f(uComp.ui, frostLevel);
       gl.uniform1f(uComp.uj, frostReady);
       gl.uniform1f(uComp.uo, deepSnowMix);
-      gl.uniform1f(uComp.up, width <= 560 ? 20 : 22);
+      gl.uniform1f(uComp.up, width <= 560 ? 26 : 24);
       gl.uniform4f(uComp.uk, cardL, cardT, cardR, cardB);
       gl.uniform4f(uComp.uq, warmX, warmY, warmHold * (0.88 + 0.12 * sin(timeSec * 2.6)), warmMelt);
       gl.bindVertexArray(quadVao);

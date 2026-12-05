@@ -282,8 +282,8 @@ void main() {
 
   // 全端：卡片顶缘主承雪双层蓬松雪枕
   float cardW = uCard.z - uCard.x;
-  if (cardW > 36.0 && uCard.y > 14.0) {
-    float rL = uCard.x + 14.0, rW = cardW - 28.0, baseY = uCard.y + 2.0;
+  if (cardW > 48.0 && uCard.y > 14.0) {
+    float rL = uCard.x + 20.0, rW = cardW - 40.0, baseY = uCard.y + 2.0;
     if (p.x >= rL - 2.0 && p.x <= rL + rW + 2.0 && p.y <= baseY + 1.5 && p.y >= baseY - uCS - 10.0) {
       vec2 cs = texture(uST, vec2(clamp((p.x - rL) / rW, 0.0, 1.0), 0.75)).rg * 64.0;
       float cdy = baseY - p.y, inBase = smoothstep(-1.0, 0.8, cdy);

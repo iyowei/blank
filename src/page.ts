@@ -237,8 +237,11 @@ export function buildBlankPage(
     `<script>${COMPILED.headBootJs}</script></head>` +
     `<body><canvas id="ambient-canvas" class="ambient-canvas" aria-hidden="true"></canvas>` +
     `<footer class="footer"><div class="footer-card">` +
-    `<div class="card-body"><p class="card-motto" id="site-motto">${fallbackMotto}</p>` +
-    `<div class="card-bar"><div class="card-meta">` +
+    `<div class="card-body"><div class="card-head"><p class="card-motto" id="site-motto">${fallbackMotto}</p>` +
+    `<button type="button" class="theme-toggle" id="theme-toggle" aria-label="切换主题" title="切换主题">` +
+    `<svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>` +
+    `<svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>` +
+    `</button></div><div class="card-bar"><div class="card-meta">` +
     `<span class="footer-owner">© <span id="copyright-year">${year}</span> ${SITE_OWNER}</span>` +
     `<span class="footer-sep" aria-hidden="true">·</span>` +
     `<a href="${SITE_ICP_URL}" target="_blank" rel="noopener noreferrer">${SITE_ICP}</a>` +
@@ -247,10 +250,7 @@ export function buildBlankPage(
     `<span class="update-dot" aria-hidden="true"></span><span>更新</span></button>` +
     `<a class="http3-pill" href="${HTTP3_CHECK_URL}" target="_blank" rel="noopener noreferrer" aria-label="本站支持 HTTP/3" title="本站支持 HTTP/3">` +
     `<span class="http3-dot" aria-hidden="true"></span><span>HTTP/3</span></a>` +
-    `<button type="button" class="theme-toggle" id="theme-toggle" aria-label="切换主题" title="切换主题">` +
-    `<svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>` +
-    `<svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>` +
-    `</button></div></div></div></div></footer>` +
+    `</div></div></div></div></footer>` +
     `<canvas id="front-canvas" class="front-canvas" aria-hidden="true"></canvas>` +
     `<canvas id="frost-canvas" class="frost-canvas" aria-hidden="true"></canvas>` +
     `<script>${bodyScript}</script>${extraBodyTags}</body></html>`;
