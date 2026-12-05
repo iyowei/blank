@@ -177,7 +177,7 @@ function bootWinterEngine(WASM_URL) {
     (((a & 255) + ((b & 255) - (a & 255)) * t) | 0);
   const rgba = (rgb, a) => 'rgba(' + rgb + ',' + a.toFixed(3) + ')';
 
-  // ===== 并行批量提交三套着色器编译与链接（配合 KHR_parallel_shader_compile 零主线程阻塞） =====
+  // ===== 并行批量提交三套着色器编译与链接（与 getContext 拆帧让出主线程，配合 KHR_parallel_shader_compile 零长任务阻塞） =====
   function startLink(vs, fs) {
     const sv = gl.createShader(gl.VERTEX_SHADER);
     const sf = gl.createShader(gl.FRAGMENT_SHADER);
@@ -192,10 +192,7 @@ function bootWinterEngine(WASM_URL) {
     return p;
   }
 
-  const progSnow = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_QUAD)}, ${JSON.stringify(MINIFIED_SHADERS.FS_SNOW)});
-  const progFlake = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_FLAKE)}, ${JSON.stringify(MINIFIED_SHADERS.FS_FLAKE)});
-  const progComp = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_QUAD)}, ${JSON.stringify(MINIFIED_SHADERS.FS_COMP)});
-  if (!progSnow || !progFlake || !progComp) { failGl(); return; }
+  let progSnow = null, progFlake = null, progComp = null;
   const parallelExt = gl.getExtension('KHR_parallel_shader_compile');
   const gpp = (p, k) => gl.getProgramParameter(p, k);
 
@@ -997,34 +994,47 @@ function bootWinterEngine(WASM_URL) {
     if (!reducedMQ.matches) startLoop();
     else for (const ms of [150, 450]) setTimeout(onLayoutChange, ms);
 
+    // 将 Wasm DLA 烘焙推迟到独立宏任务，彻底切断与 finishBoot 首帧渲染的 Microtask 黏连，消除主线程长任务
     wasmPromise.then(inst => {
       if (!inst) return;
-      const ex = inst.exports;
-      const sz = ex.frost_size();
-      ex.bake_frost(137);
-      const pixels = new Uint8Array(ex.memory.buffer, ex.frost_ptr(), sz * sz * 4);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, frostTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, sz, sz, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-      frostReadyTarget = 1;
-      if (reducedMQ.matches) renderStatic();
+      setTimeout(() => {
+        if (gl.isContextLost()) return;
+        const ex = inst.exports;
+        const sz = ex.frost_size();
+        ex.bake_frost(137);
+        const pixels = new Uint8Array(ex.memory.buffer, ex.frost_ptr(), sz * sz * 4);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, frostTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, sz, sz, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        frostReadyTarget = 1;
+        if (reducedMQ.matches) renderStatic();
+      }, 24);
     });
   }
 
-  if (parallelExt) {
-    const waitLink = () => {
-      if (gpp(progSnow, parallelExt.COMPLETION_STATUS_KHR) &&
-          gpp(progFlake, parallelExt.COMPLETION_STATUS_KHR) &&
-          gpp(progComp, parallelExt.COMPLETION_STATUS_KHR)) {
-        finishBoot();
-      } else {
-        requestAnimationFrame(waitLink);
-      }
-    };
-    requestAnimationFrame(waitLink);
-  } else {
-    finishBoot();
-  }
+  // 与 getContext('webgl2') 切分到独立宏任务提交着色器编译，避免首屏主线程出现 >50ms 连续阻塞
+  setTimeout(() => {
+    if (gl.isContextLost()) return;
+    progSnow = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_QUAD)}, ${JSON.stringify(MINIFIED_SHADERS.FS_SNOW)});
+    progFlake = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_FLAKE)}, ${JSON.stringify(MINIFIED_SHADERS.FS_FLAKE)});
+    progComp = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_QUAD)}, ${JSON.stringify(MINIFIED_SHADERS.FS_COMP)});
+    if (!progSnow || !progFlake || !progComp) { failGl(); return; }
+    if (parallelExt) {
+      let tries = 0;
+      const cs = parallelExt.COMPLETION_STATUS_KHR;
+      const waitLink = () => {
+        if (gl.isContextLost()) return;
+        if (++tries > 90 || (gpp(progSnow, cs) && gpp(progFlake, cs) && gpp(progComp, cs))) {
+          finishBoot();
+        } else {
+          requestAnimationFrame(waitLink);
+        }
+      };
+      requestAnimationFrame(waitLink);
+    } else {
+      finishBoot();
+    }
+  }, 0);
 }
 `;
 }
