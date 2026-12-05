@@ -130,16 +130,11 @@ ${NORMALIZE_CSS}
             width: 100%;
             height: 100%;
             pointer-events: none;
-        }
-
-        /* 首绘前隐藏前景与桌面裙边画布，零合成层与 mask-image 开销，WebGL2 接管同帧显现 */
-        .front-canvas,
-        .frost-canvas {
             display: none;
         }
 
-        [data-gl="1"] .front-canvas,
-        [data-gl="1"] .frost-canvas {
+        /* 首绘前与 WebGL2 降级/上下文丢失期间隐藏全部画布，消除残帧与 mask-image 开销，WebGL2 接管同帧显现 */
+        [data-gl="1"] canvas {
             display: block;
         }
 

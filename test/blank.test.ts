@@ -37,6 +37,7 @@ describe("page builder", () => {
     expect(artifact.html).toContain(
       ".ambient-canvas,.front-canvas,.frost-canvas{position:absolute",
     );
+    expect(artifact.html).toContain('[data-gl="1"] canvas{display:block}');
     expect(artifact.html).not.toContain("position:fixed");
     expect(artifact.html).toContain('class="http3-pill"');
     expect(artifact.html).toContain('class="http3-dot"');
@@ -209,10 +210,14 @@ describe("BlankApp HTTP handler", () => {
     expect(engineRaw).toContain("navigator.standalone");
     expect(engineRaw).toContain("/api/health");
     expect(engineRaw).toContain("pwa-update");
-    // 回归锁定：BFCache 冻结保活、WebGL 上下文丢失监听/ResizeObserver 回收、无 WebGL2 降级派发 blank:ready
+    // 回归锁定：BFCache 冻结保活、WebGL 失活退回 data-gl="0" 并隔离主动释放、监听/ResizeObserver 回收、PWA 唤醒冷却防吞、无 WebGL2 降级派发 blank:ready
     expect(engineRaw).toContain("removeEventListener");
     expect(engineRaw).toContain("disconnect");
     expect(engineRaw).toMatch(/pagehide[\s\S]{0,60}persisted/);
+    expect(engineRaw).toMatch(/webglcontextlost[\s\S]{0,120}"data-gl","0"/);
+    expect(engineRaw).toMatch(
+      /Date\.now\(\)-[A-Za-z0-9_$]+<[A-Za-z0-9_$]+[\s\S]{0,30}clearTimeout/,
+    );
     expect((engineRaw.match(/blank:ready/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect(engineRaw).not.toContain("spring");
     expect(engineRaw).not.toContain("summer");
