@@ -82,23 +82,22 @@ if (htmlEl.getAttribute('data-pwa') === '1' || matchMedia('(display-mode:standal
 export function buildEngineBody(): string {
   return `
 function bootWinterEngine(WASM_URL) {
-  const doc = document;
-  const htmlEl = doc.documentElement;
-  const $ = id => doc.getElementById(id);
+  const doc = document, htmlEl = doc.documentElement, $ = id => doc.getElementById(id);
   const on = (t, ev, fn, o) => t.addEventListener(ev, fn, o);
+  const attr = (k, v) => (v === undefined ? htmlEl.getAttribute(k) : htmlEl.setAttribute(k, v));
   const darkMQ = matchMedia('(prefers-color-scheme: dark)');
   const reducedMQ = matchMedia('(prefers-reduced-motion: reduce)');
   const isDark = () => {
-    const t = htmlEl.getAttribute('data-theme');
+    const t = attr('data-theme');
     return t === 'dark' || (!t && darkMQ.matches);
   };
 
   // 识别 PWA 独立应用与普通浏览器：仅 PWA 模式主动比对远程构建指纹，发现更新时展示卡片内刷新按钮
-  const isPwa = htmlEl.getAttribute('data-pwa') === '1' || matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches || !!navigator.standalone;
-  const curVer = htmlEl.getAttribute('data-v') || '';
+  const isPwa = attr('data-pwa') === '1' || matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches || !!navigator.standalone;
+  const curVer = attr('data-v') || '';
   let pokeUpdate = null;
   if (isPwa) {
-    htmlEl.setAttribute('data-pwa', '1');
+    attr('data-pwa', '1');
     const updBtn = $('pwa-update');
     if (curVer && updBtn) {
       let busy = false, hidden = false, last = 0, nextVer = '', updTid = 0;
@@ -153,29 +152,17 @@ function bootWinterEngine(WASM_URL) {
     : Promise.resolve(null);
 
   const canvas = $('ambient-canvas');
-  if (!(canvas instanceof HTMLCanvasElement)) {
-    htmlEl.setAttribute('data-gl', '0');
-    htmlEl.setAttribute('data-ready', '1');
-    return;
-  }
-  const gl = canvas.getContext('webgl2', {
-    alpha: false,
-    antialias: false,
-    depth: false,
-    stencil: false,
-    preserveDrawingBuffer: false,
-  });
+  const failGl = () => { attr('data-gl', '0'); attr('data-ready', '1'); };
+  if (!canvas || !canvas.getContext) { failGl(); return; }
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
   if (!gl) {
-    htmlEl.setAttribute('data-gl', '0');
-    htmlEl.setAttribute('data-ready', '1');
+    failGl();
     return;
   }
 
-  const frontEl = $('front-canvas');
-  const frontCanvas = frontEl instanceof HTMLCanvasElement ? frontEl : null;
-  const frontCtx = frontCanvas ? frontCanvas.getContext('2d', { alpha: true }) : null;
-  const frostEl = $('frost-canvas');
-  const frostCanvas = frostEl instanceof HTMLCanvasElement ? frostEl : null;
+  const frontCanvas = $('front-canvas');
+  const frontCtx = frontCanvas && frontCanvas.getContext ? frontCanvas.getContext('2d') : null;
+  const frostCanvas = $('frost-canvas');
   // 移动端不绘制桌面底雪裙边，延迟创建 2D 上下文免除 5MB+ 离屏帧缓冲分配
   let frostCtx = null;
   const footerEl = doc.querySelector('.footer');
@@ -208,30 +195,21 @@ function bootWinterEngine(WASM_URL) {
   const progSnow = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_QUAD)}, ${JSON.stringify(MINIFIED_SHADERS.FS_SNOW)});
   const progFlake = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_FLAKE)}, ${JSON.stringify(MINIFIED_SHADERS.FS_FLAKE)});
   const progComp = startLink(${JSON.stringify(MINIFIED_SHADERS.VS_QUAD)}, ${JSON.stringify(MINIFIED_SHADERS.FS_COMP)});
-  if (!progSnow || !progFlake || !progComp) {
-    htmlEl.setAttribute('data-gl', '0');
-    htmlEl.setAttribute('data-ready', '1');
-    return;
-  }
+  if (!progSnow || !progFlake || !progComp) { failGl(); return; }
   const parallelExt = gl.getExtension('KHR_parallel_shader_compile');
+  const gpp = (p, k) => gl.getProgramParameter(p, k);
 
   function finishBoot() {
-    if (!gl.getProgramParameter(progSnow, gl.LINK_STATUS) ||
-        !gl.getProgramParameter(progFlake, gl.LINK_STATUS) ||
-        !gl.getProgramParameter(progComp, gl.LINK_STATUS)) {
-      htmlEl.setAttribute('data-gl', '0');
-      htmlEl.setAttribute('data-ready', '1');
-      return;
-    }
+    if (!gpp(progSnow, gl.LINK_STATUS) || !gpp(progFlake, gl.LINK_STATUS) || !gpp(progComp, gl.LINK_STATUS)) { failGl(); return; }
 
     const uLoc = (p, ks) => {
       const o = {};
-      for (const k of ks) o[k] = gl.getUniformLocation(p, k);
+      for (const k of ks.split(' ')) o[k] = gl.getUniformLocation(p, k);
       return o;
     };
-    const uSnow = uLoc(progSnow, ['uRes', 'uDpr', 'uTheme', 'uTime', 'uCm', 'uGS', 'uCS', 'uCard', 'uST']);
-    const uFlake = uLoc(progFlake, ['uRes', 'uTheme']);
-    const uComp = uLoc(progComp, ['uScene', 'uFrost', 'uRes', 'uDpr', 'uTheme', 'uCm', 'uFL', 'uFR', 'uDS', 'uRd', 'uCard', 'uTc']);
+    const uSnow = uLoc(progSnow, 'ur ud ut um uc ug us uk ul');
+    const uFlake = uLoc(progFlake, 'ur ut');
+    const uComp = uLoc(progComp, 'ue uf ur ud ut uc ui uj uo up uk uq');
 
     function makeTex() {
       const t = gl.createTexture();
@@ -284,7 +262,7 @@ function bootWinterEngine(WASM_URL) {
     let snowInit = false, snowPeakCap = 120, snowPeakH = 24, footerClearY = 26, snowDeep = false, deepSnowMix = 0;
 
     const cardSnow = f32(CARD_COLS + 1), cardSnowBack = f32(CARD_COLS + 1), cardCap = f32(CARD_COLS + 1);
-    let cardL = 0, cardT = 0, cardR = 0, cardB = 0, cardW = 0, cardH = 0, cardPeakH = 10, cardInit = false;
+    let cardL = 0, cardT = 0, cardR = 0, cardB = 0, cardW = 0, cardPeakH = 10, cardInit = false;
 
     const puffX = f32(PUFF_MAX), puffY = f32(PUFF_MAX), puffVx = f32(PUFF_MAX), puffVy = f32(PUFF_MAX);
     const puffR = f32(PUFF_MAX), puffLife = f32(PUFF_MAX), puffMaxLife = f32(PUFF_MAX), puffRot = f32(PUFF_MAX);
@@ -423,14 +401,17 @@ function bootWinterEngine(WASM_URL) {
         snowHug[i] = h;
         if (h > maxHug) maxHug = h;
       }
-      frostCtx.beginPath();
-      frostCtx.moveTo(0, height);
-      frostCtx.lineTo(0, height - snowHug[0]);
-      for (let i = 1; i < SNOW_COLS; i++) {
-        frostCtx.quadraticCurveTo(i * colW, height - snowHug[i], (i + 0.5) * colW, height - (snowHug[i] + snowHug[i + 1]) * 0.5);
-      }
-      frostCtx.lineTo(width, height - snowHug[SNOW_COLS]);
+      const trace = () => {
+        frostCtx.beginPath();
+        frostCtx.moveTo(0, height - snowHug[0]);
+        for (let i = 1; i < SNOW_COLS; i++) {
+          frostCtx.quadraticCurveTo(i * colW, height - snowHug[i], (i + 0.5) * colW, height - (snowHug[i] + snowHug[i + 1]) * 0.5);
+        }
+        frostCtx.lineTo(width, height - snowHug[SNOW_COLS]);
+      };
+      trace();
       frostCtx.lineTo(width, height);
+      frostCtx.lineTo(0, height);
       frostCtx.closePath();
       const fg = frostCtx.createLinearGradient(0, height - maxHug - 2, 0, height);
       fg.addColorStop(0, rgba(mixHex(0xf4f9ff, 0xf2f8ff, m), 0.14 + 0.08 * m));
@@ -439,12 +420,7 @@ function bootWinterEngine(WASM_URL) {
       frostCtx.fillStyle = fg;
       frostCtx.fill();
       if (maxHug > 4) {
-        frostCtx.beginPath();
-        frostCtx.moveTo(0, height - snowHug[0]);
-        for (let i = 1; i < SNOW_COLS; i++) {
-          frostCtx.quadraticCurveTo(i * colW, height - snowHug[i], (i + 0.5) * colW, height - (snowHug[i] + snowHug[i + 1]) * 0.5);
-        }
-        frostCtx.lineTo(width, height - snowHug[SNOW_COLS]);
+        trace();
         frostCtx.lineWidth = 1.15;
         frostCtx.strokeStyle = rgba(mixHex(0x88b0dc, 0xffffff, m), 0.28 + 0.3 * m);
         frostCtx.stroke();
@@ -483,7 +459,7 @@ function bootWinterEngine(WASM_URL) {
         return false;
       }
       const widthChanged = abs((nR - nL) - cardW) > 1;
-      cardL = nL; cardT = nT; cardR = nR; cardB = nB; cardW = nR - nL; cardH = nB - nT;
+      cardL = nL; cardT = nT; cardR = nR; cardB = nB; cardW = nR - nL;
       footerClearY = max(18, height - cardB + 8);
       if (widthChanged || !cardInit) rescaleCardSnow();
       lastHugKey = -1;
@@ -520,17 +496,13 @@ function bootWinterEngine(WASM_URL) {
             frostCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
           }
         } else if (frostCtx) {
-          frostCanvas.width = 1; frostCanvas.height = 1;
+          frostCanvas.width = frostCanvas.height = 1;
         }
       }
 
       if (cardEl) {
-        const cr = cardEl.getBoundingClientRect();
-        cardL = cr.left - vr.left; cardT = cr.top - vr.top;
-        cardR = cr.right - vr.left; cardB = cr.bottom - vr.top;
-        cardW = cr.width; cardH = cr.height;
-        rescaleCardSnow();
-        footerClearY = max(18, height - cardB + 8);
+        cardL = cardW = -1e4;
+        syncCardRect();
       } else {
         footerClearY = 26;
       }
@@ -819,15 +791,15 @@ function bootWinterEngine(WASM_URL) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
       gl.disable(gl.BLEND);
       gl.useProgram(progSnow);
-      gl.uniform2f(uSnow.uRes, width, height);
-      gl.uniform1f(uSnow.uDpr, dpr);
-      gl.uniform1f(uSnow.uTheme, themeMix);
-      gl.uniform1f(uSnow.uTime, timeSec);
-      gl.uniform1f(uSnow.uCm, isCompact ? 1 : 0);
-      gl.uniform1f(uSnow.uGS, max(36, snowPeakH + 10));
-      gl.uniform1f(uSnow.uCS, max(16, cardPeakH + 8));
-      gl.uniform4f(uSnow.uCard, cardL, cardT, cardR, cardB);
-      gl.uniform1i(uSnow.uST, 0);
+      gl.uniform2f(uSnow.ur, width, height);
+      gl.uniform1f(uSnow.ud, dpr);
+      gl.uniform1f(uSnow.ut, themeMix);
+      gl.uniform1f(uSnow.um, timeSec);
+      gl.uniform1f(uSnow.uc, isCompact ? 1 : 0);
+      gl.uniform1f(uSnow.ug, max(36, snowPeakH + 10));
+      gl.uniform1f(uSnow.us, max(16, cardPeakH + 8));
+      gl.uniform4f(uSnow.uk, cardL, cardT, cardR, cardB);
+      gl.uniform1i(uSnow.ul, 0);
       gl.bindVertexArray(quadVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -874,8 +846,8 @@ function bootWinterEngine(WASM_URL) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.useProgram(progFlake);
-        gl.uniform2f(uFlake.uRes, width, height);
-        gl.uniform1f(uFlake.uTheme, themeMix);
+        gl.uniform2f(uFlake.ur, width, height);
+        gl.uniform1f(uFlake.ut, themeMix);
         gl.bindVertexArray(flakeVao);
         gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, instData.subarray(0, instCount * 8));
@@ -890,18 +862,18 @@ function bootWinterEngine(WASM_URL) {
       gl.bindTexture(gl.TEXTURE_2D, sceneTex);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, frostTex);
-      gl.uniform1i(uComp.uScene, 0);
-      gl.uniform1i(uComp.uFrost, 1);
-      gl.uniform2f(uComp.uRes, width, height);
-      gl.uniform1f(uComp.uDpr, dpr);
-      gl.uniform1f(uComp.uTheme, themeMix);
-      gl.uniform1f(uComp.uCm, isCompact ? 1 : 0);
-      gl.uniform1f(uComp.uFL, frostLevel);
-      gl.uniform1f(uComp.uFR, frostReady);
-      gl.uniform1f(uComp.uDS, deepSnowMix);
-      gl.uniform1f(uComp.uRd, width <= 560 ? 20 : 22);
-      gl.uniform4f(uComp.uCard, cardL, cardT, cardR, cardB);
-      gl.uniform4f(uComp.uTc, warmX, warmY, warmHold * (0.88 + 0.12 * sin(timeSec * 2.6)), warmMelt);
+      gl.uniform1i(uComp.ue, 0);
+      gl.uniform1i(uComp.uf, 1);
+      gl.uniform2f(uComp.ur, width, height);
+      gl.uniform1f(uComp.ud, dpr);
+      gl.uniform1f(uComp.ut, themeMix);
+      gl.uniform1f(uComp.uc, isCompact ? 1 : 0);
+      gl.uniform1f(uComp.ui, frostLevel);
+      gl.uniform1f(uComp.uj, frostReady);
+      gl.uniform1f(uComp.uo, deepSnowMix);
+      gl.uniform1f(uComp.up, width <= 560 ? 20 : 22);
+      gl.uniform4f(uComp.uk, cardL, cardT, cardR, cardB);
+      gl.uniform4f(uComp.uq, warmX, warmY, warmHold * (0.88 + 0.12 * sin(timeSec * 2.6)), warmMelt);
       gl.bindVertexArray(quadVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -958,39 +930,36 @@ function bootWinterEngine(WASM_URL) {
       else renderDesktopHug(true);
     };
 
+    const P = { passive: true };
     on(window, 'pointerdown', e => {
-      if (e.target && e.target.closest && e.target.closest('a,button')) return;
+      if (e.target?.closest?.('a,button')) return;
       pointerX = prevPointerX = warmX = e.clientX;
       pointerY = prevPointerY = warmY = e.clientY;
       pointerActive = pointerDown = true;
       holdSec = 0;
-    }, { passive: true });
-    on(window, 'pointermove', e => { pointerX = e.clientX; pointerY = e.clientY; pointerActive = true; }, { passive: true });
-    on(htmlEl, 'pointerleave', () => { releaseHold(); clearPointer(); }, { passive: true });
-    on(window, 'pointercancel', () => { releaseHold(); clearPointer(); }, { passive: true });
-    on(window, 'pointerup', e => { releaseHold(); if (e.pointerType !== 'mouse') clearPointer(); }, { passive: true });
+    }, P);
+    on(window, 'pointermove', e => { pointerX = e.clientX; pointerY = e.clientY; pointerActive = true; }, P);
+    on(htmlEl, 'pointerleave', () => { releaseHold(); clearPointer(); }, P);
+    on(window, 'pointercancel', () => { releaseHold(); clearPointer(); }, P);
+    on(window, 'pointerup', e => { releaseHold(); if (e.pointerType !== 'mouse') clearPointer(); }, P);
     on(window, 'blur', () => { releaseHold(); clearPointer(); });
-    on(window, 'resize', () => { resize(); if (reducedMQ.matches) renderStatic(); else renderDesktopHug(true); }, { passive: true });
-    on(window, 'orientationchange', onLayoutChange, { passive: true });
-    on(window, 'pageshow', onLayoutChange, { passive: true });
+    on(window, 'resize', () => { resize(); if (reducedMQ.matches) renderStatic(); else renderDesktopHug(true); }, P);
+    on(window, 'orientationchange', onLayoutChange, P);
+    on(window, 'pageshow', onLayoutChange, P);
     if (window.visualViewport) {
-      on(window.visualViewport, 'resize', onLayoutChange, { passive: true });
-      on(window.visualViewport, 'scroll', onLayoutChange, { passive: true });
+      on(window.visualViewport, 'resize', onLayoutChange, P);
+      on(window.visualViewport, 'scroll', onLayoutChange, P);
     }
     if (typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(onLayoutChange);
-      // 显式监听 border-box：iOS PWA 独立模式 env(safe-area-inset-bottom) 变化只改 padding，content-box 不触发
-      for (const el of [htmlEl, doc.body, footerEl, cardEl]) {
-        if (!el) continue;
-        try { ro.observe(el, { box: 'border-box' }); } catch { ro.observe(el); }
-      }
+      for (const el of [htmlEl, doc.body, footerEl, cardEl]) if (el) ro.observe(el, { box: 'border-box' });
     }
     on(doc, 'visibilitychange', () => { if (doc.hidden) stopLoop(); else if (reducedMQ.matches) renderStatic(); else startLoop(); });
     on(reducedMQ, 'change', () => { if (reducedMQ.matches) { stopLoop(); seedSnowBank(0.13); seedCardSnow(0.65); syncFooterSnow(); syncThemeNow(); } else startLoop(); });
     on(window, 'blank:theme', syncThemeNow);
 
     // 零闪烁接管：同步完成第 0 帧 GPU 渲染；PWA 独立模式经冷启动视口与安全区落稳门控后再一体化原地淡入
-    htmlEl.setAttribute('data-gl', '1');
+    attr('data-gl', '1');
     resize();
     render(0);
     renderDesktopHug(true);
@@ -998,16 +967,13 @@ function bootWinterEngine(WASM_URL) {
       const bootAt = performance.now();
       let stableSince = bootAt;
       const readGeo = () => {
-        const vr = canvas.getBoundingClientRect();
-        const cr = cardEl ? cardEl.getBoundingClientRect() : vr;
-        const cs = getComputedStyle(htmlEl);
-        const sat = parseFloat(cs.getPropertyValue('--sat')) || 0;
-        const sab = parseFloat(cs.getPropertyValue('--sab')) || 0;
-        return round(vr.width) + ',' + round(vr.height) + ',' + round(cr.top) + ',' + round(cr.bottom) + ',' + round(innerHeight) + ',' + round(sat) + ',' + round(sab);
+        const vr = canvas.getBoundingClientRect(), cr = cardEl ? cardEl.getBoundingClientRect() : vr;
+        const cs = getComputedStyle(htmlEl), gp = k => parseFloat(cs.getPropertyValue(k)) || 0;
+        return [vr.width, vr.height, cr.top, cr.bottom, innerHeight, gp('--sat'), gp('--sab')].map(round).join();
       };
       let lastGeo = readGeo();
       const waitSettle = () => {
-        if (htmlEl.getAttribute('data-ready') === '1') return;
+        if (attr('data-ready') === '1') return;
         const now = performance.now(), geo = readGeo();
         if (geo !== lastGeo) {
           lastGeo = geo;
@@ -1019,14 +985,14 @@ function bootWinterEngine(WASM_URL) {
           syncCardRect();
           render(now / 1000);
           renderDesktopHug(true);
-          htmlEl.setAttribute('data-ready', '1');
+          attr('data-ready', '1');
           return;
         }
         requestAnimationFrame(waitSettle);
       };
       requestAnimationFrame(waitSettle);
     } else {
-      htmlEl.setAttribute('data-ready', '1');
+      attr('data-ready', '1');
     }
     if (!reducedMQ.matches) startLoop();
     else for (const ms of [150, 450]) setTimeout(onLayoutChange, ms);
@@ -1047,9 +1013,9 @@ function bootWinterEngine(WASM_URL) {
 
   if (parallelExt) {
     const waitLink = () => {
-      if (gl.getProgramParameter(progSnow, parallelExt.COMPLETION_STATUS_KHR) &&
-          gl.getProgramParameter(progFlake, parallelExt.COMPLETION_STATUS_KHR) &&
-          gl.getProgramParameter(progComp, parallelExt.COMPLETION_STATUS_KHR)) {
+      if (gpp(progSnow, parallelExt.COMPLETION_STATUS_KHR) &&
+          gpp(progFlake, parallelExt.COMPLETION_STATUS_KHR) &&
+          gpp(progComp, parallelExt.COMPLETION_STATUS_KHR)) {
         finishBoot();
       } else {
         requestAnimationFrame(waitLink);
