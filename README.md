@@ -1,138 +1,58 @@
-# blank: 零运行时依赖的冬日占位页
-> 面向自托管域名的零第三方运行时依赖占位服务, 运行在 Bun (一体化 JavaScript 与 TypeScript 运行时) 1.4.5 上, 默认监听 `9888` 端口 (可用 `PORT` 环境变量覆盖)。直接跑起服务只需要安装 Bun; 如果需要重编 Rust WebAssembly (Wasm) 霜花纹理核心, 本机还得准备好 Rust 工具链与 `wasm32-unknown-unknown` 编译目标。
+# blank
+面向自托管域名 (`qipao.world`) 的零运行时依赖冬日占位页服务, 基于 Bun 1.4.5 与 Rust `#![no_std]` WebAssembly (Wasm), 默认监听 `9888` 端口 (可用 `PORT` 环境变量覆盖)。
 
-## 目录
-- [这张占位页用零依赖实时算法画出一扇结霜冬窗](#这张占位页用零依赖实时算法画出一扇结霜冬窗)
-- [页面从首次访问到桌面独立应用兼顾即开即稳与自主更新](#页面从首次访问到桌面独立应用兼顾即开即稳与自主更新)
-  - [首次访问在单个网络往返内零闪烁直出首屏](#首次访问在单个网络往返内零闪烁直出首屏)
-  - [桌面独立应用稳住冷启动安全区并补齐更新入口](#桌面独立应用稳住冷启动安全区并补齐更新入口)
-- [服务对外只开放四类接口并明确缓存策略](#服务对外只开放四类接口并明确缓存策略)
-- [仓库将源码与构建产物分层收口以隔离开发依赖与缓存](#仓库将源码与构建产物分层收口以隔离开发依赖与缓存)
-- [本地开发只需几条命令就能跑完编译校验和性能基准](#本地开发只需几条命令就能跑完编译校验和性能基准)
-- [生产发布以严格安全策略和零依赖容器守住运行边界](#生产发布以严格安全策略和零依赖容器守住运行边界)
+[![blank 冬日占位页暗色 16:9 实拍预览 (qipao.world)](docs/cover.png)](https://qipao.world/)
 
-## 这张占位页用零依赖实时算法画出一扇结霜冬窗
-手里闲着一个域名 (`qipao.world`), 挂个白底黑字的 "建设中" 未免太敷衍, 像忘交电费的门面。反过来, 为了占个位去拖几兆前端框架和循环背景视频, 浏览器转半天圈才吐出一句格言, 又显得用力过猛。`blank` 就是我在这个别扭劲里写出来的纯冬日占位页: 运行时零第三方依赖, 连重置浏览器默认样式用的 `normalize.css` 都直接内联进了 `src/normalize.ts`, 但推开门是一扇真能伸手摸的结霜冬窗。
+## 核心特性
+- **纯算法冬窗**: 零图片素材、零第三方运行时依赖 (`normalize.css` 已内联)。Rust `#![no_std]` Wasm (Brotli 约 2 KB) 在启动期生成 DLA 树枝霜花与 Voronoi 冰裂纹, WebGL2 双 Pass 渲染三层飘雪、GPU 毛玻璃、底部两角桌面霜花、底雪丘与视差交互。支持按住融霜、拂雪与系统亮暗主题切换, 无 WebGL2 时自动降级为 CSS 毛玻璃。
+- **单趟首屏**: 启动期一次性完成 CSS/JS 压缩及 Brotli/Gzip 预压缩, 首屏 HTML 压在 4.2 KB 内 (低于 QUIC 与 TCP IW10 首包预算)。配合 `Link` 响应头与 `<link rel="preload">` 并行预加载外部引擎与 Wasm, 做到零白屏闪烁与 `CLS = 0`。
+- **iOS 主屏模式适配**: 针对 PWA standalone 统一画布与卡片坐标系, 冷启动平滑渐入; 后台静默比对版本指纹, 发现新版时在卡片内显示更新按钮。
+- **最小只读运行态**: 严格 CSP 仅放行内联样式与双内联脚本的 SHA-256 摘要, 禁用 `unsafe-inline` 与 JS `'unsafe-eval'`。生产容器基于 `oven/bun:1.4.5-alpine`, 仅打包 `src/**/*.ts` 与 `dist/wasm/*.wasm`, 非 root 只读运行。
 
-打开页面时, 八成以上的画面视野全部留给漫天飘雪: 天空飘着远近错落的三层雪, 移动鼠标、轻滑屏幕或在移动端微倾机身时, 整套场景按中景焦平面三次景深曲线展开四层立体视差 (远景微尘顺向稳底、磨砂玻璃卡片连同顶雪、冰霜折射与投影同帧同步悬浮位移、贴窗前景大雪花大步掠过卡前; 需显式授权的 iOS 触控设备会在卡片右上角主题圆钮左侧亮出一枚同款极简玻璃倾斜图标, 点击授权或取消后立刻隐去且不引起任何布局偏移, 握持姿势变化时零点低通自动回正, 系统开启减少动效后自动停用); 屏幕底部安放一枚同心大圆角磨砂玻璃卡片 (顶缘压着一层松软积雪), 仅桌面端在屏幕底部左右两角结出树枝状霜花并铺出底部雪丘, 平板与手机端统一保持无窗口角冰霜的纯净底部融底策略; 卡片内上方排布格言与右上角半透明主题切换圆钮, 细发丝线下方左侧为版权落款、右侧为无框 `HTTP/3` 状态标 (有新版时旁边浮现更新胶囊)。主题默认优先跟随系统亮暗并实时响应系统切换, 一旦手动点过切换按钮就持久化锁定为用户选择。按住屏幕别松手, 指尖周围会撑开一小圈静风区和柔光, 霜花顺着掌心温度局部融开; 按住越久蓄力越足, 松手后会扬起 10 到 20 颗六角雪晶、光斑雪与微星缓缓飘落, 融开的窗面则在约 3.8 秒内沿着晶格缓慢复结, 复结边缘还挂着一圈湿润高光。手机上顺手一扫, 能把卡片顶缘的积雪拂下去。为了防止在玻璃上按久了不小心把整个网页捏大, 全端把手动缩放锁死了: 视口元标签禁止缩放, 样式加上 `touch-action: none`, 代码里同步拦掉了 Safari 的 `gesture*` 缩放事件、多指触摸、Ctrl 或 Cmd 搭配滚轮以及键盘缩放快捷键。
-
-想把这些霜花和折射塞进一张极轻的页面里, 最省事的偷懒法是放几张现成的高清贴图, 代价是首屏体积瞬间涨到几百 KB; 要是全靠 JavaScript 在浏览器主线程里现算, 内存和首帧耗时又吃不消。我的解法是把活拆成两段: 霜花和冰裂纹的底纹交给一段不带标准库、不做堆分配的 Rust `#![no_std]` 代码 (`src/wasm/winter.rs`), 编译成浏览器可直接执行的二进制模块 `dist/wasm/winter.wasm` (构建脚本 `scripts/build-wasm.ts` 编译完成后现场测得原始体积 `4528 B`, 经 Brotli 最高档无损压缩后 `2097 B`, 经 Gzip 9 级压缩后 `2183 B`, 两者是网页传输最常用的压缩算法)。这个 Wasm 模块不是用来替代显卡逐帧画画的渲染器: Wasm 模块只在启动时跑一次, 用 DLA (扩散受限聚集, 让微粒随机游走并黏连成树枝结晶的算法) 长出霜花骨架, 再用 Voronoi (按离散种子切出多边形晶格的算法) 算出冰裂纹法线贴图。缺了这层算完即退场的纹理核心, 要么拿几百 KB 位图拖垮首屏, 要么让主线程卡在初始化里动弹不得。
-
-底纹交给显卡之后, 每帧光影与飘雪由 WebGL2 (浏览器原生第二代 GPU 图形接口, 实现在 `src/shaders.ts` 与 `src/client.ts`) 拆成两趟绘制 (Pass) 来接管。整个分工像印版画: Wasm 是开场刻一次的木刻雕版, 刻完就把纹路交给印台; WebGL2 的两趟绘制是依次滚过去的两道滚筒。第一趟 (Pass 1) 离屏画好冬日天空、桌面底雪丘、卡片顶缘的双层雪枕、微晶闪烁, 再用显卡的 Instanced 实例化绘制 (一次提交批量画出大量雪粒, 不用逐片下发指令) 铺出三层景深飘雪和扬雪微粒。第二趟 (Pass 2) 拿着第一趟的离屏画面, 在卡片区域算 GPU 12-Tap 毛玻璃模糊 (每个像素周边采样 12 个邻近点实时揉出磨砂虚化) 与冰晶法线折射, 补上水平略微内收的高斯软阴影和移动端底部的无痕融底; 最后在输出 8-bit 颜色前叠加屏幕空间 IGN (交错梯度噪声) 的三角分布正负 1 LSB (最低有效位, 即单个色阶最小步进) 抖动, 把暗部夜空里一圈圈的阶梯色带打散。
-
-着色器编译优先走 `KHR_parallel_shader_compile` (允许浏览器后台并发编译着色器的 WebGL 扩展), 省得卡住主线程; 遇到没有 WebGL2 的旧设备或无头环境, 页面会自动降级为浏览器原生的 CSS `backdrop-filter` 静态毛玻璃卡片, 照样能看。
-
-> 页面轻盈不是靠少画东西, 而是把现成的大位图换成了现场算纹路的极简算法。
-
-## 页面从首次访问到桌面独立应用兼顾即开即稳与自主更新
-打开一个网页最扫兴的两件事, 一是暗色模式下先挨一记白屏闪光 (FOUC, 无样式内容闪烁), 二是卡片刚露面就被后来加载的画布顶得乱跳 (CLS, 累积布局偏移, `0` 代表加载全程元素纹丝不动)。把网页存进手机主屏幕变成桌面独立应用之后, 位移毛病会在冷启动时换个姿势重演, 去掉浏览器地址栏后还多了一桩新麻烦: 站点发了新版, 界面上连个刷新按钮都没有。不少项目习惯盖一层骨架屏遮丑, 但占位页连正文都没几行, 放骨架屏反而像在卖关子。
-
-### 首次访问在单个网络往返内零闪烁直出首屏
-`blank` 走的是另一条路: 服务一启动, `src/page.ts` 就调用 Bun 内置的 `Bun.build` 压缩内联样式、两段内联微脚本和拆出去的外部渲染引擎 `/assets/engine.<hash>.js`, 接着 `src/server.ts` 直接在内存里把页面、引擎和 Wasm 提前压出 Brotli 11 档、Gzip 9 级与原始未压缩三份成品。预压缩不是请求来了再临时现压, 而是开张前就把所有规格提前装盒摆上台面: 就像早高峰卖煎饼, 酱料和薄脆不是客人扫码了才开火现炸, 而是提早备好, 客人刚推门 (`GET /`) 就连同后厨配菜的取餐号一起递到手里。缺了启动期预压缩, 每次请求都要临时消耗 CPU 现场压缩或者硬发未压缩大包, 并发稍高响应时间就会拉出毛刺。
-
-HTML 进浏览器后, 放在 `<head>` 里的同步微脚本会在首绘前跑完, 顺手锁定亮暗主题、浏览器的 `theme-color` 顶栏色和 `data-pwa="1"` 标记 (靠 `navigator.standalone` 与 CSS `display-mode` 共同判断当前是不是独立桌面应用)。少了这段同步微脚本, 暗色主题下首帧就会先闪出刺眼的默认亮底, 手机顶部状态栏和独立应用样式也会慢半拍跳变。
-
-把渲染引擎拆进外部指纹文件后, 首页 HTML 变得非常瘦。`src/server.ts` 的 `createBlankApp()` 在启动期调用 `node:zlib` (Bun 兼容的 Node 内置压缩模块) 的最高档 Brotli 预压缩完所有成品后, 会把字节数直接记录在 `brBytes`、`engineBrBytes`、`wasmBrBytes` 字段里; 启动服务 `bun run start` (运行 `src/index.ts` 启动本地服务并打印预压缩体积) 或执行基准命令 `bun run bench` (调用 `scripts/bench-gc.ts` 测量首页体积、路由分位延迟与内存波动并输出终端摘要) 时, 终端会直接印出首页三种编码的实测大小。在这套启动期统计下, 首页 HTML 经 Brotli 压缩后为 `4186 B` (约 `4.2 KB`), 外部引擎脚本为 `11037 B` (约 `11.0 KB`), 加上 `scripts/build-wasm.ts` 测得 `2097 B` (约 `2.1 KB`) 的 Wasm 模块, 引擎与 Wasm 两项合计 `13134 B`。单元测试 `test/blank.test.ts` (通过 `bun test` 运行) 拿这三个字段锁死了三道红线: 首页 HTML 必须小于 `4200 B`, 外部引擎必须小于 `11200 B`, 引擎与 Wasm 合计必须小于 `13200 B`。
-
-这 `4.1 KB` 的首页稳稳低于 QUIC (新一代基于 UDP 的传输协议) 单趟首包上限 `12 KB` 与 TCP 初始拥塞窗口 IW10 (建立连接后第一趟网络往返可直发的字节上限) 的 `14.6 KB`。浏览器一收到第一趟往返里的 HTML, 就立刻凭响应里的 HTTP `Link` 头和文档内的 `<link rel="preload">` 并行预拉外部引擎脚本与 Wasm 模块, 渲染引擎就位后零闪烁接管画面, 整个首屏过程保持 `CLS = 0`。
-
-### 桌面独立应用稳住冷启动安全区并补齐更新入口
-把网页 "添加到主屏幕" 变成 iOS 桌面独立应用 (PWA standalone, 也就是去掉 Safari 地址栏全屏跑起来的形态) 之后, 桌面浏览器里调得再顺滑的布局都会突然露馅。真机踩过最别扭的坑, 全出在视口坐标系和冷启动时机上。
-
-最先翻车的是全屏画布定位。iOS 独立应用里如果偷懒给画布写 `position: fixed`, 画布就会和普通文档流里的 `.footer` 落进两套不同的合成坐标系; 顶部灵动岛和底部安全区高度稍微一变, 卡片就和后面的毛玻璃框错开一条缝, 底边还容易被切掉。`blank` 的做法是把 `body` 设为 `position: relative`, 画布老老实实用 `position: absolute; inset: 0` 贴死在同一个坐标系里; 卡片坐标一律以 `canvas.getBoundingClientRect()` (画布在屏幕上的实时边界矩形) 为准, 再挂上按 `border-box` 盒模型监听的 `ResizeObserver` (浏览器原生的元素尺寸变动监听器), 安全区只要有一点风吹草动就立刻对齐。
-
-坐标对齐还不够, 把应用从后台划掉重开那一瞬间照样会穿帮。iOS 冷启动首帧里, 顶部灵动岛占去的 `59 pt` 视口高度不会一步到位, 而是先按旧坐标系偏低绘制再猛地跳回; 同时 iOS 暗色原生启动屏是纯黑 `#000000`, 直接硬切到炭灰 `#1a1a1a` 也会带出闪屏感。解决方式听起来反直觉: 冷启动首帧暗色下先用纯黑 `#000000` 承接原生启动黑屏, 干脆把 `.footer` 和 `<canvas>` 一起藏起来, 同时盯紧画布、卡片、视口高度以及 `--sat`、`--sab` 这两个安全区 CSS 变量, 等覆盖 `450 ms` 冷启动窗口且这批尺寸连续纹丝不动满 `140 ms` 以后, 再让底色以 `480 ms` 呼吸渐入 `#1a1a1a`, 并把画布与卡片以 `420 ms` 同步原地淡入。这半秒静默不是页面卡死在黑屏里, 而是拉幕布前的准备: 就像演出开场前舞台布景还在最后归位, 索性先把大幕合上半秒, 确认脚下台面彻底停稳再一起亮灯。省掉这道稳态门槛, 每次重开应用都会看到卡片在屏幕底部往上挪一截。
-
-画面稳住以后, 桌面独立应用还有件绕不开的麻烦: 界面上既没有浏览器地址栏, 也没有刷新按钮。发了新版本以后, 要是缓存策略把页面死死按在本地, 独立应用就会一直停在老版本; 反过来彻底禁掉所有缓存又白瞎了加载速度。因此首页 HTML 固定返回 `Cache-Control: no-cache` (要求浏览器每次先拿 `ETag` 内容指纹向源站核验变更, 没变就返空体 `304`, 变了立刻拉新版), 同时在页面属性 `data-v` 与响应头 `X-Site-Version` 里带上本次构建指纹。这套更新机制不是暴力关闭缓存换来的强制重拉, 而是只在检测到 PWA 独立模式时, 在后台静默拿本地 `data-v` 去比对 `/api/health` 返回的 `version` 字段; 一旦发现远端换了新版本, 才在卡片里亮出一枚更新胶囊按钮, 点一下会先主动释放旧 WebGL2 上下文再击穿缓存换新 (URL 清理延后至 `load` 事件后执行, 避免同进程重载引发动画停摆)。
-
-## 服务对外只开放四类接口并明确缓存策略
-为了把维护面和攻击入口压到最窄, 服务只放行 `GET` 与 `HEAD` 请求, 全部对外路由就这四类,
-| 路由与方法 | 缓存响应头 | 返回内容 |
-|---|---|---|
-| `GET`、`HEAD` `/` | `no-cache`, 支持 `ETag` 与 `304` 条件校验 | 按 `Accept-Encoding` 在 Brotli、Gzip 与原始三份内存成品间返回站点占位页 |
-| `GET`、`HEAD` `/assets/engine.<hash>.js` 与 `/assets/winter.<hash>.wasm` | `public, max-age=31536000, immutable` | 按内容指纹返回预压缩的外部渲染引擎与 Wasm 纹理核心 |
-| `GET`、`HEAD` `/api/health` | `no-store` | 健康检查, 返回含 `status`、`message`、`version`、`updatedAt`、`timestamp` 的 JSON |
-| `GET` `/favicon.ico` | `public, max-age=86400` | 返回 `204` 空响应, 避免浏览器每次自动找图标时平白制造 404 日志 |
-
-## 仓库将源码与构建产物分层收口以隔离开发依赖与缓存
-源码统一收口在 `src/`, 编译缓存和交付成品全部落进 `dist/` (通过 `.cargo/config.toml` 把 Rust 官方构建工具 Cargo 的中间编译目录也收进来, 省得根目录长出一堆杂文件), 开发期依赖、脚本与测试则留在外围目录, 打包镜像时由 `.dockerignore` 整批剥离,
-```text
-.cargo/config.toml        # Cargo 配置, 把 Rust 编译缓存统一收口到 dist/target/
-Cargo.toml                # Rust #![no_std] Wasm 工程清单 (源码指向 src/wasm/winter.rs)
-Dockerfile                # 生产镜像构建清单, 基于 oven/bun:1.4.5-alpine 且只读非 root 运行
-.dockerignore             # 镜像打包黑名单, 剔除 node_modules、Rust 源码与编译缓存
-package.json              # Bun 脚本入口与仅开发期使用的 devDependencies 声明
-tsconfig.json             # TypeScript 编译与类型检查配置
-src/
-  index.ts                # 服务进程入口与优雅停机处理
-  server.ts               # 内存预压缩路由、Link 预加载头与指纹静态资产分发
-  config.ts               # 站点格言、标题与 Wasm 路径的单一事实来源
-  styles.ts               # 亮暗主题与 iOS PWA 安全区样式
-  normalize.ts            # 内联后的 normalize.css 基础样式重置
-  shaders.ts              # 冬日 WebGL2 双 Pass 着色器与构建期着色器代码压缩器
-  client.ts               # 首绘微脚本、冷启动稳态门与 WebGL2 和 Wasm 渲染引擎
-  page.ts                 # HTML 装配、Bun.build 压缩与多脚本 CSP SHA-256 计算
-  wasm/winter.rs          # Rust #![no_std] 零分配 DLA 霜花与 Voronoi 冰裂纹核心
-dist/
-  wasm/winter.wasm        # 预编好的 Wasm 成品 (生产容器只打包 dist/ 下的这一目录)
-  target/                 # Cargo 编译中间缓存 (不入库、不入镜像)
-  assets/                 # 预留目录, 供其余静态构建产物使用
-  images/                 # 预留目录, 供本机交叉构建容器镜像归档使用
-  lighthouse/             # 本地 Lighthouse 审计 HTML 与 JSON 报告 (不入库、不入镜像)
-scripts/
-  build-wasm.ts           # 编译 winter.rs 到 dist/wasm/winter.wasm 并打印压缩体积
-  deploy-rrpi.ts          # 自适应发布脚本 (原生构镜像推送, 或降级远端构建并强制重建)
-  bench-gc.ts             # 路由延迟分位数与 JSC 堆和 GC 毛刺基准脚本
-  bench-all.ts            # 核心函数多方案等价校验与分组性能压测套件
-  lighthouse.ts           # 本地 Lighthouse 移动/桌面双档审计、长任务诊断与严格门禁脚本
-test/
-  blank.test.ts           # 路由、CSP、预压缩与首屏体积红线自动化测试
-```
-
-## 本地开发只需几条命令就能跑完编译校验和性能基准
-平常只改 TypeScript 代码时, 仓库里已经带了编好的 `dist/wasm/winter.wasm`, 不用碰 Rust 工具链。只有改过 `src/wasm/winter.rs` 才需要重编一次 Wasm; 每次改完代码、准备提交前, 跑一遍类型检查、单元测试和格式校验这三连,
+## 快速开始
+日常开发与运行只需 Bun 1.4.5; 仅修改 `src/wasm/winter.rs` 时需准备 Rust 工具链与 `wasm32-unknown-unknown` 目标,
 ```shell
-# 仅改过 src/wasm/winter.rs 时执行: 编译 Rust Wasm 到 dist/wasm/winter.wasm
-bun run build:wasm
+# 热重载本地开发 / 生产方式启动 (默认监听 :9888)
+bun run dev
+bun run start
 
-# 完整校验: TypeScript 类型检查 + 单元测试 + 代码格式校验
+# 类型检查、单测与格式校验
 bun run check && bun test && bun run fmt:check
 
-# 本地启动: 生产方式运行 / 监听文件变动自动重启
-bun run start
-bun run dev
-```
+# 仅修改 src/wasm/winter.rs 后重编 dist/wasm/winter.wasm
+bun run build:wasm
 
-想确认改动有没有悄悄拖慢响应或拉高垃圾回收 (GC) 抖动, 可以跑仓库自带的两套压测脚本。`bun run bench` (对应 `scripts/bench-gc.ts`) 借助 Bun 内置的 `bun:jsc` 模块读取底层 JavaScriptCore (JSC) 引擎堆状态并触发强制回收, 连续测单路由的纳秒级分位延迟 (p50、p95、p99、p999、最大值) 与超过 10 倍中位数的毛刺次数, 在终端输出统计摘要; 需要横向对比核心函数的多种实现时, 跑 `scripts/bench-all.ts`, 先验证各方案输出等价, 再逐组测分位耗时与 JSC 堆内存波动并打印对照表,
-```shell
-# 单路由延迟分位数与 GC 毛刺基准
-bun run bench
-
-# 核心函数多方案分组压测
-bun run scripts/bench-all.ts
-
-# 本地 Lighthouse 移动/桌面双档审计 (自动起本地等效服务, 报告落 dist/lighthouse/)
+# 本地 Lighthouse 移动/桌面双档审计与严格门禁
 bun run lh
 bun run lh:ci
-```
 
-`bun run lh` (对应 `scripts/lighthouse.ts`) 会在本地启动临时生产等效服务并拉起本机无头 Chrome 执行标准 Lighthouse 移动与桌面双档审计, 终端直接汇总四项得分、Core Web Vitals、主线程长任务 (`long-tasks`) 逐条归因与全部非满分项; 传入 `--strict` (即 `bun run lh:ci`) 可作为回归门禁卡死性能、SEO、最佳实践与 0 长任务, 传入 `--cold-gpu` 可禁用 GPU 着色器磁盘缓存模拟首次冷访客, 传入 `--url=https://qipao.world/` 可直测线上实例。
+# 单路由分位延迟与 GC 基准
+bun run bench
 
-## 生产发布以严格安全策略和零依赖容器守住运行边界
-静态占位服务没数据库、没登录态, 很容易让人顺手把安全头糊弄过去, 把整个开发目录连着 `node_modules` 一起塞进镜像。表面省了五分钟, 真出事时容器里满地都是现成的写权限和编译工具。
-
-HTTP 层面, `blank` 启用了严格 CSP (内容安全策略, 靠响应头写死的浏览器执行白名单): 默认规则直接卡死 `default-src 'none'`, 然后只精确放行内联样式和两段内联微脚本各自算出来的 SHA-256 摘要, 外加 `'self'`、允许编译 Wasm 的 `'wasm-unsafe-eval'`、同源请求 `connect-src 'self'` 与 `img-src 'self' data:`, 彻底杜绝 `unsafe-inline` 和 JavaScript 的 `'unsafe-eval'`。响应头里同步附带 `X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy` 与 `Cross-Origin-Opener-Policy`, 把类型嗅探、页面嵌入劫持和多余设备权限一并拦在门外。严格 CSP 不是为了把安全扫描工具刷成满绿, 少了这套哈希白名单, 一旦有外来脚本片段混进页面, 浏览器就会照单全收。
-
-容器打包走的是同一条底线。生产镜像基于官方轻量级 Alpine Linux 基础镜像 `oven/bun:1.4.5-alpine`, 通过 `.dockerignore` 剔除开发依赖、测试文件和 Rust 编译缓存, 最终只把 `src/**/*.ts` 纯源码和预编好的 `dist/wasm/*.wasm` 复制进去, 生产镜像里既没有 `node_modules`, 也没有 Rust 工具链。运行进程切到非 root 用户 `bunuser`, 目录权限压到 `550`, 源码与 Wasm 文件权限压到 `440`, 全程只读。整套安全边界就像只摆了一张展示柜的无人展厅: 柜门焊死只许看不许改, 门口的保安只认提前拓好指纹的那几张通行证 (内联样式与双内联脚本的 SHA-256 摘要), 门外不留扳手和焊枪, 真遇上意外也没法在容器里改写文件或者拉起编译工具当跳板。
-
-把这套只读镜像发往生产环境, 直接走仓库的一键发布脚本 `scripts/deploy-rrpi.ts`。脚本里的默认目标 `rrpi` 是我自用源站的 SSH 主机别名 (运行前可用 `ORIGIN_HOST` 与 `DEPLOY_DIR` 环境变量替换成目标服务器和部署目录)。发布脚本会先在本机编完 Wasm, 通过 `rsync` (增量文件同步工具) 同步干净源码与成品, 接着探测本机有没有在线的 Docker、OrbStack 或 Podman 容器引擎; 探测到就在本机原生构建 `linux/arm64` 镜像再推送加载, 没启动容器引擎就自动降级成由远端主机直接构建, 最后强制重建容器生效,
-```shell
-# 默认发布到 rrpi, 可按需覆盖 ORIGIN_HOST 与 DEPLOY_DIR
+# 构建镜像并部署源站 (可用 ORIGIN_HOST / DEPLOY_DIR 覆盖)
 bun run scripts/deploy-rrpi.ts
 ```
 
----
+## 对外接口
+服务仅放行 `GET` 与 `HEAD` 请求, 对外暴露四类路由,
+| 路由与方法 | 缓存策略 | 说明 |
+|---|---|---|
+| `GET`、`HEAD` `/` | `no-cache` (支持 `ETag` / `304`) | 按 `Accept-Encoding` 返回预压缩首页 (`br` / `gzip` / 原始) |
+| `GET`、`HEAD` `/assets/engine.<hash>.js`、`/assets/winter.<hash>.wasm` | `public, max-age=31536000, immutable` | 内容指纹外部引擎与 Wasm 纹理核心 |
+| `GET`、`HEAD` `/api/health` | `no-store` | 健康状态、构建版本与发布时间 JSON |
+| `GET` `/favicon.ico` | `public, max-age=86400` | 返回 `204` 空响应 |
 
-- 线上实例: `qipao.world`
-- 运行时与基础镜像: Bun 1.4.5 (`oven/bun:1.4.5-alpine`), 默认监听端口 `9888`
-- 依赖清单: 运行时零第三方依赖; 开发期 `devDependencies` 仅含 `@types/bun: 1.4.5`、`lighthouse: 13.7.0` 与 `normalize.css: 8.0.1` (其中 `normalize.css` 已内联至 `src/normalize.ts`)
+## 目录概览
+源码与预编译产物按目录分层收口, 开发期脚本、测试与封面素材不入生产镜像,
+```text
+src/                        # TypeScript 服务端、样式、WebGL2 着色器、客户端引擎与 wasm/winter.rs
+dist/wasm/winter.wasm       # 预编译 Wasm 产物 (其余 dist/ 子目录为本地缓存与报告, 不入库)
+scripts/                    # Wasm 构建、性能基准、Lighthouse 审计与部署脚本
+test/                       # 路由、CSP、预压缩与首包体积红线单测
+docs/cover.png              # README 封面图 (不入镜像、不随发布同步)
+Dockerfile / .dockerignore  # 最小只读 Alpine 生产镜像配置
+```
+
+## 相关
+- 线上实例: [https://qipao.world](https://qipao.world)
+- 开发规范、首包红线与边缘缓存运维细则见 [AGENTS.md](./AGENTS.md)
