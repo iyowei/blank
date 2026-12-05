@@ -433,13 +433,11 @@ void main() {
     float baseRx = min(285.0, max(96.0, uRes.x * 0.22));
     float baseRy = min(212.0, max(82.0, uRes.y * 0.21));
     float grow = 0.62 + uFL * 0.38;
-    vec2 n0, n1, n2, n3;
+    vec2 n0, n1;
     float f0 = sampleFrostCorner(vec2(p.x, uRes.y - p.y), vec2(baseRx * 1.06, baseRy * 1.06), grow, 0.0, n0);
     float f1 = sampleFrostCorner(vec2(uRes.x - p.x, uRes.y - p.y), vec2(baseRx * 1.24, baseRy * 1.24), grow, 1.0, n1);
-    float f2 = sampleFrostCorner(vec2(p.x, p.y), vec2(baseRx * 0.64, baseRy * 0.64), grow, 1.0, n2);
-    float f3 = sampleFrostCorner(vec2(uRes.x - p.x, p.y), vec2(baseRx * 0.7, baseRy * 0.7), grow, 0.0, n3);
-    float dTot = clamp(f0 * 0.95 + f1 * 1.05 + f2 * 0.62 + f3 * 0.68, 0.0, 1.0) * (1.0 - meltM * 0.94);
-    vec2 nTot = (n0 * vec2(1.0, -1.0) + n1 * vec2(-1.0, -1.0) + n2 * vec2(1.0, 1.0) + n3 * vec2(-1.0, 1.0)) * (1.0 - meltM * 0.94);
+    float dTot = clamp(f0 * 0.95 + f1 * 1.05, 0.0, 1.0) * (1.0 - meltM * 0.94);
+    vec2 nTot = (n0 * vec2(1.0, -1.0) + n1 * vec2(-1.0, -1.0)) * (1.0 - meltM * 0.94);
     if (dTot > 0.004) colOut = applyFrostOptical(colOut, uv, nTot, dTot, uTheme, 1.0);
   }
 

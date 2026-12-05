@@ -10,7 +10,7 @@ import {
   matchesEtag,
   supportsEncoding,
 } from "../src/server.ts";
-import { minifyGlsl } from "../src/shaders.ts";
+import { FS_COMP_SRC, minifyGlsl } from "../src/shaders.ts";
 
 describe("shader minifier", () => {
   test("preserves #version header and strips comments/whitespace", () => {
@@ -18,6 +18,13 @@ describe("shader minifier", () => {
     expect(out.startsWith("#version 300 es\n")).toBe(true);
     expect(out).not.toContain("//");
     expect(out).toContain("float a=1.0+2.0;");
+  });
+
+  test("desktop viewport frost only renders bottom corners without top-corner frost", () => {
+    expect(FS_COMP_SRC).toContain("sampleFrostCorner(vec2(p.x, uRes.y - p.y)");
+    expect(FS_COMP_SRC).toContain("sampleFrostCorner(vec2(uRes.x - p.x, uRes.y - p.y)");
+    expect(FS_COMP_SRC).not.toContain("sampleFrostCorner(vec2(p.x, p.y)");
+    expect(FS_COMP_SRC).not.toContain("sampleFrostCorner(vec2(uRes.x - p.x, p.y)");
   });
 });
 
