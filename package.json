@@ -13,10 +13,10 @@
     "test": "bun test --check",
     "bench": "bun run scripts/bench-gc.ts",
     "build:wasm": "bun run scripts/build-wasm.ts",
-    "lh": "site-gate",
-    "lh:mobile": "site-gate --device mobile",
-    "lh:desktop": "site-gate --device desktop",
-    "lh:ci": "site-gate --preset ci --strict"
+    "lh": "rim",
+    "lh:mobile": "rim --device mobile",
+    "lh:desktop": "rim --device desktop",
+    "lh:ci": "rim --preset ci --strict"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",

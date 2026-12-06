@@ -52,8 +52,8 @@ target/
 dist/target/
 dist/images/
 dist/lighthouse/
-.site-gate.json
-site-gate.config.json
+.rim.json
+rim.config.json
 src/wasm/
 src/seasons/
 src/**/*.rs
