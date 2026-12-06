@@ -1,19 +1,32 @@
 {
   "schemaVersion": 1,
+  "name": "blank",
+  "routes": ["/"],
   "bridge": {
     "type": "module",
     "entry": "./src/server.ts",
     "export": "createBlankApp",
     "exportKind": "factory"
   },
-  "presets": ["mobile", "desktop"],
-  "thresholds": {
-    "performance": 98,
-    "accessibility": 92,
-    "bestPractices": 100,
-    "seo": 100,
-    "maxLongTasks": 0
+  "devices": ["mobile", "desktop"],
+  "budgets": {
+    "htmlBrBytes": 4200,
+    "totalCriticalBrBytes": 13200,
+    "lighthouse": {
+      "minPerf": 98,
+      "minA11y": 92,
+      "minBp": 100,
+      "minSeo": 100,
+      "maxLongTasks": 0
+    }
   },
+  "waivers": [
+    {
+      "ruleId": "meta-viewport",
+      "reason": "产品规范要求全端禁止手动缩放 (viewport 锁定 + touch-action: none), 故豁免 meta-viewport 并将 minA11y 定在 92",
+      "probe": "perf"
+    }
+  ],
   "http": {
     "enabled": true,
     "requireEncoding": "br",
