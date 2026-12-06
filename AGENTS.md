@@ -51,7 +51,7 @@ HTML 模板里严禁写内联 `onclick=` (直接撞 CSP 拦截); 交互层面全
 bun run build:wasm
 ```
 
-每次代码改完, 都在仓库根目录跑一遍完整三连校验 (类型检查、单元测试、代码格式检查); 涉及前端渲染、着色器或首屏加载时, 顺手跑一次本地 Lighthouse 门禁 (`bun run lh:ci`, 可加 `--cold-gpu` 模拟冷着色器缓存),
+每次代码改完, 都在仓库根目录跑一遍完整三连校验 (类型检查、单元测试、代码格式检查); 涉及前端渲染、着色器或首屏加载时, 顺手跑一次由 `site-gate` 驱动的本地站点质量与 Lighthouse 门禁 (`bun run lh:ci`, 见 `site-gate.config.json`, 可加 `--cold-gpu` 模拟冷着色器缓存),
 ```shell
 bun run check && bun test && bun run fmt:check
 bun run lh:ci

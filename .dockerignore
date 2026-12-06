@@ -52,6 +52,7 @@ target/
 dist/target/
 dist/images/
 dist/lighthouse/
+site-gate.config.json
 src/wasm/
 src/seasons/
 src/**/*.rs

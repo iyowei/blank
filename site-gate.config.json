@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "bridge": {
+    "type": "module",
+    "entry": "./src/server.ts",
+    "export": "createBlankApp",
+    "exportKind": "factory"
+  },
+  "presets": ["mobile", "desktop"],
+  "thresholds": {
+    "performance": 98,
+    "accessibility": 92,
+    "bestPractices": 100,
+    "seo": 100,
+    "maxLongTasks": 0
+  },
+  "http": {
+    "enabled": true,
+    "requireEncoding": "br",
+    "requireSecurityHeaders": [
+      "content-security-policy",
+      "x-content-type-options",
+      "x-frame-options",
+      "referrer-policy",
+      "permissions-policy",
+      "cross-origin-opener-policy"
+    ],
+    "routes": [
+      {
+        "path": "/api/health",
+        "expectStatus": 200
+      }
+    ]
+  },
+  "smoke": {
+    "enabled": true,
+    "steps": [
+      {
+        "action": "waitUntil",
+        "expr": "Boolean(document.getElementById('ambient-canvas')) && Boolean(document.getElementById('site-motto'))",
+        "label": "Blank canvas and footer mounted"
+      },
+      {
+        "action": "assert",
+        "expr": "document.documentElement.lang",
+        "expected": "zh-CN",
+        "label": "Document lang is zh-CN"
+      }
+    ]
+  },
+  "outDir": "dist/lighthouse"
+}

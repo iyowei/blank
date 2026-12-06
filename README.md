@@ -16,7 +16,7 @@ bun run check && bun test && bun run fmt:check
 # 仅修改 src/wasm/winter.rs 后重编 dist/wasm/winter.wasm
 bun run build:wasm
 
-# 本地 Lighthouse 移动/桌面双档审计与严格门禁
+# 本地站点质量与 Lighthouse 双档门禁 (由 site-gate 驱动, 见 site-gate.config.json)
 bun run lh
 bun run lh:ci
 

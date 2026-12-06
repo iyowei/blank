@@ -13,14 +13,13 @@
     "test": "bun test --check",
     "bench": "bun run scripts/bench-gc.ts",
     "build:wasm": "bun run scripts/build-wasm.ts",
-    "lh": "bun run scripts/lighthouse.ts",
-    "lh:mobile": "bun run scripts/lighthouse.ts --preset=mobile",
-    "lh:desktop": "bun run scripts/lighthouse.ts --preset=desktop",
-    "lh:ci": "bun run scripts/lighthouse.ts --strict"
+    "lh": "site-gate",
+    "lh:mobile": "site-gate --preset mobile",
+    "lh:desktop": "site-gate --preset desktop",
+    "lh:ci": "site-gate --strict"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "lighthouse": "13.7.0",
     "normalize.css": "8.0.1"
   }
 }
