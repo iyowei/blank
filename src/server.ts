@@ -471,7 +471,7 @@ export function createBlankApp(
       }
 
       const nowMs = Date.now();
-      const sec = (nowMs / 1000) | 0;
+      const sec = Math.floor(nowMs / 1000);
       if (sec !== cachedHealthSec) {
         cachedHealthSec = sec;
         cachedHealthResp = new Response(
