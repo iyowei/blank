@@ -23,9 +23,9 @@ ARG SITE_UPDATED_AT=""
 ENV SITE_UPDATED_AT=${SITE_UPDATED_AT}
 EXPOSE 9888
 
-# 健康检查（跟随 PORT 环境变量并直连 127.0.0.1 避免容器内 localhost IPv6 解析偏差）
+# 健康检查（使用 exec 形式固定端口 9888，避免 shell 插值未校验的 PORT 并直连 127.0.0.1 避免容器内 localhost IPv6 解析偏差）
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-9888}/api/health" || exit 1
+  CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9888/api/health"]
 
 # 启动命令（Bun 原生直接运行 TS）
 CMD ["bun", "src/index.ts"]
