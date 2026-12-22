@@ -41,13 +41,7 @@ fn rand_f32(state: &mut u32) -> f32 {
 
 #[inline(always)]
 fn clamp01(v: f32) -> f32 {
-    if v < 0.0 {
-        0.0
-    } else if v > 1.0 {
-        1.0
-    } else {
-        v
-    }
+    v.clamp(0.0, 1.0)
 }
 
 #[inline(always)]
@@ -87,7 +81,11 @@ pub extern "C" fn frost_size() -> u32 {
 /// - A: 冰霜晶体与霜尘综合密度掩码 -> [0..255]
 #[no_mangle]
 pub extern "C" fn bake_frost(seed: u32) -> u32 {
-    let mut rng = if seed == 0 { 0x9e37_79b9 } else { seed ^ 0x6c8e_9cf5 };
+    let mut rng = if seed == 0 {
+        0x9e37_79b9
+    } else {
+        seed ^ 0x6c8e_9cf5
+    };
 
     unsafe {
         let dla = &mut *addr_of_mut!(DLA_TIME);
@@ -137,8 +135,11 @@ pub extern "C" fn bake_frost(seed: u32) -> u32 {
             } else {
                 let t = rand_f32(&mut rng);
                 let r = (0.34 + rand_f32(&mut rng) * 0.66) * reach;
-                let s = t * (1.5707 - 0.5707 * t * t);
-                let c = (1.0 - t) * (1.5707 - 0.5707 * (1.0 - t) * (1.0 - t));
+                let s = t
+                    * (core::f32::consts::FRAC_PI_2 - (core::f32::consts::FRAC_PI_2 - 1.0) * t * t);
+                let u = 1.0 - t;
+                let c = u
+                    * (core::f32::consts::FRAC_PI_2 - (core::f32::consts::FRAC_PI_2 - 1.0) * u * u);
                 ((r * clamp01(c)) as i32, (r * clamp01(s)) as i32)
             };
 
@@ -180,12 +181,12 @@ pub extern "C" fn bake_frost(seed: u32) -> u32 {
 
                 let r = xorshift(&mut rng);
                 let dx: i32 = match r & 7 {
-                    0 | 1 | 2 => -1,
+                    0..=2 => -1,
                     3 | 4 => 1,
                     _ => 0,
                 };
                 let dy: i32 = match (r >> 3) & 7 {
-                    0 | 1 | 2 => -1,
+                    0..=2 => -1,
                     3 | 4 => 1,
                     _ => 0,
                 };
@@ -231,7 +232,11 @@ pub extern "C" fn bake_frost(seed: u32) -> u32 {
             let yex2 = (yn * 2.15) * (yn * 2.15);
             let yey2 = (yn * 0.72) * (yn * 0.72);
             let y0 = if y > 0 { y - 1 } else { 0 };
-            let y1 = if y + 1 < FROST_SIZE { y + 1 } else { FROST_SIZE - 1 };
+            let y1 = if y + 1 < FROST_SIZE {
+                y + 1
+            } else {
+                FROST_SIZE - 1
+            };
             for x in 0..FROST_SIZE {
                 let xf = x as f32;
                 let xn = xf * (1.0 / 255.0);
@@ -273,7 +278,11 @@ pub extern "C" fn bake_frost(seed: u32) -> u32 {
                 let mut min_t: u16 = max_time;
                 if x <= 228 && y <= 228 {
                     let x0 = if x > 0 { x - 1 } else { 0 };
-                    let x1 = if x + 1 < FROST_SIZE { x + 1 } else { FROST_SIZE - 1 };
+                    let x1 = if x + 1 < FROST_SIZE {
+                        x + 1
+                    } else {
+                        FROST_SIZE - 1
+                    };
                     for ny in y0..=y1 {
                         let row = ny * FROST_SIZE;
                         for nx in x0..=x1 {
@@ -290,7 +299,7 @@ pub extern "C" fn bake_frost(seed: u32) -> u32 {
                 let dla_val = clamp01(dla_sum * 0.22);
 
                 // 仅当 prox > 0.26（shard_mask > 0）时计算 24 晶核 Voronoi 切面，节省半数以上开销
-                let (shard_mask, facet, crack_m, vx, vy) = if prox > 0.26 {
+                let (facet, crack_m, vx, vy) = if prox > 0.26 {
                     let mut d1 = 1e9f32;
                     let mut d2 = 1e9f32;
                     let mut best = 0usize;
@@ -312,14 +321,13 @@ pub extern "C" fn bake_frost(seed: u32) -> u32 {
                     let sm = clamp01((prox - 0.26) * 2.1) * stilt[best];
                     let fc = clamp01(1.0 - r1 * 0.022) * sm;
                     (
-                        sm,
                         fc,
                         crack * sm,
                         clamp01(snx[best] * sm * 0.5 + 0.5),
                         clamp01(sny[best] * sm * 0.5 + 0.5),
                     )
                 } else {
-                    (0.0, 0.0, 0.0, 0.5, 0.5)
+                    (0.0, 0.0, 0.5, 0.5)
                 };
 
                 let n1 = hash2(x as u32, y as u32, seed);
@@ -354,7 +362,6 @@ pub extern "C" fn bake_frost(seed: u32) -> u32 {
                         + dust * 0.92,
                 );
 
-                let _ = shard_mask;
                 let o = idx * 4;
                 rgba[o] = (vx * 255.0) as u8;
                 rgba[o + 1] = (vy * 255.0) as u8;
