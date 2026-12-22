@@ -1,5 +1,5 @@
-# 基于官方 Bun 1.4.5 Alpine 镜像
-FROM oven/bun:1.4.5-alpine
+# 基于官方 Bun 1.5.0 Alpine 镜像（按多架构索引 digest 不可变锁定，防上游 tag 漂移或替换）
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645
 
 # 设置工作目录
 WORKDIR /app

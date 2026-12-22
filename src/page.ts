@@ -191,7 +191,7 @@ export function buildBlankPage(
   const engineScriptPath = opts.engineScriptPath ?? "";
   const fallbackMotto = escapeHtml(activeMottos[0] ?? "");
 
-  let bodyScript = "";
+  let bodyScript: string;
   let externalEngineJs: string | null = null;
   let extraHeadLinks = "";
   let extraBodyTags = "";

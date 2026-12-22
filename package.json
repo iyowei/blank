@@ -8,6 +8,7 @@
     "start": "bun run src/index.ts",
     "dev": "bun --watch src/index.ts",
     "check": "bun check",
+    "lint": "bun lint --no-script src test scripts",
     "fmt": "bun fmt --no-script src test scripts package.json tsconfig.json",
     "fmt:check": "bun fmt --no-script --check src test scripts package.json tsconfig.json",
     "test": "bun test --check",
@@ -19,7 +20,7 @@
     "lh:ci": "rim --preset ci --strict"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "normalize.css": "8.0.1"
   }
 }
